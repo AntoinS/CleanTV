@@ -4,13 +4,15 @@
   var ANDROID = window.FrameDevice && window.FrameDevice.platform === 'android';
   var ADDONS = window.CleanFrameAddons;
   var SOFTWARE = window.CleanFrameSoftware;
+  var HDMI = window.CleanFrameHdmi;
   var SETUP = window.CleanFrameAddonSetup;
   var SPOTIFY = !!(ANDROID && FrameDevice.capabilities.spotify);
   var spotifyState = { status: 'idle' }, spotifyAt = 0, spotifyTimer = 0, spotifyObserving = null;
   var spotifyCommands = ['previous', 'toggle', 'next'];
   var spotifyAwake = false, spotifyIdleTimer = 0;
   var homeResting = false, homeIdleTimer = 0;
-  var HOME_OPTIONS = ['dateVisible', 'spotifyEnabled', 'spotifySurface', 'spotifyTransparency', 'controlsPosition', 'language'];
+  var HOME_OPTIONS = ['dateVisible', 'spotifyEnabled', 'spotifySurface', 'spotifyTransparency', 'controlsPosition', 'language', 'homeIdleSeconds'];
+  var HOME_IDLE_VALUES = [0, 15, 30, 60, 120, 300, 600];
   var ORIGINAL_HOME = ANDROID ? 'Original Home' : 'Samsung Home';
   var DEVICE_LABEL = ANDROID ? 'Android TV' : 'Samsung';
 
@@ -372,6 +374,7 @@
       home: h, recent: recent, lastApp: h.indexOf(s.lastApp) >= 0 ? s.lastApp : h[0],
       mode: pick(s.mode, MODES.map(function (m) { return m.id; }), 'fixed'),
       dateVisible: s.dateVisible !== false, spotifyEnabled: s.spotifyEnabled !== false,
+      homeIdleSeconds: HOME_IDLE_VALUES.indexOf(s.homeIdleSeconds) >= 0 ? s.homeIdleSeconds : 30,
       spotifySurface: pick(s.spotifySurface, ['dark', 'light', 'cover'], 'dark'),
       spotifyTransparency: typeof s.spotifyTransparency === 'number' && isFinite(s.spotifyTransparency) ? clamp(Math.round(s.spotifyTransparency / 5) * 5, 0, 100) : 60,
       controlsPosition: pick(s.controlsPosition, ['auto', 'top', 'bottom'], 'auto'),
@@ -407,6 +410,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(serialise(c))); }
     catch (e) { storageOk = false; S.failed++; S.err = label; log('Not saved: ' + label); return false; }
     if (c.wall !== S.c.wall || c.mode !== S.c.mode) resetRotation();
+    if (c.homeIdleSeconds !== S.c.homeIdleSeconds) homeActivity();
     storageOk = true; S.c = c; S.writes++; S.err = null; log('Saved: ' + label);
     return true;
   }
@@ -536,9 +540,10 @@
   function addAppsRoute() { openEditor('home'); }
   function openSettings() { if (ANDROID) SOFTWARE.check(); push({ id: 'settings', f: { id: S.settingsFocus } }); }
   function openAppearance(group) {
-    var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', clock: 'dateVisible', spotify: 'spotifyEnabled', language: 'language' }[group];
+    var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', clock: 'dateVisible', spotify: 'spotifyEnabled', language: 'language', rest: 'homeIdleSeconds' }[group];
     var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : 'samsung.home');
     if (group === 'software') SOFTWARE.check();
+    if (group === 'hdmi') HDMI.request('refresh');
     push({ id: 'appearance', group: group, f: { action: action } });
   }
   function openMessage(key) { push({ id: 'message', msg: key, f: { b: 0 } }); }
@@ -879,6 +884,7 @@
     return [
       { id: 'display', label: 'Display', value: translate(VALUE_NAMES[S.c.bg]) + ' · ' + FONTS[S.c.font].name },
       { id: 'homescreen', label: 'Home screen', value: translate(VALUE_NAMES[S.c.layout]) + ' · ' + S.c.home.length + ' apps' },
+      { id: 'sound', label: 'Sound', value: translate('Soundbar and HDMI audio') },
       { id: 'addons', label: 'Add-ons', value: translate('Widgets and extensions') },
       { id: 'language', label: 'Language', value: S.c.language === 'de' ? 'Deutsch' : 'English' },
       { id: 'samsung', label: DEVICE_LABEL, value: translate('Picture, sound and network settings') },
@@ -903,21 +909,25 @@
     if (id === 'editor') openEditor('settings');
     else openAppearance(id);
   }
-  var DETAIL_NAMES = { aerial: 'Apple TV screensavers', software: 'Software update', remote: 'iPhone Remote', 'spotify-link': 'Spotify', display: 'Display', homescreen: 'Home screen', addons: 'Add-ons', 'addon-detail': 'Add-ons', background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: DEVICE_LABEL, clock: 'Clock and date', spotify: 'Spotify', language: 'Language' };
+  var DETAIL_NAMES = { sound: 'Sound', hdmi: 'HDMI audio', rest: 'Rest mode', aerial: 'Apple TV screensavers', software: 'Software update', remote: 'iPhone Remote', 'spotify-link': 'Spotify', display: 'Display', homescreen: 'Home screen', addons: 'Add-ons', 'addon-detail': 'Add-ons', background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: DEVICE_LABEL, clock: 'Clock and date', spotify: 'Spotify', language: 'Language' };
+  function idleLabel(value) { return translate(value === 0 ? 'Off' : value < 60 ? value + ' seconds' : value === 60 ? '1 minute' : (value / 60) + ' minutes'); }
   function choice(axis, value, disabled) {
     return { action: axis === 'mode' ? 'rotation.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
-      label: typeof value === 'boolean' ? value ? translate('On') : translate('Off') : axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : value === 'both' ? translate('Both') : VALUE_NAMES[value] };
+      label: axis === 'homeIdleSeconds' ? idleLabel(value) : typeof value === 'boolean' ? value ? translate('On') : translate('Off') : axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : value === 'both' ? translate('Both') : VALUE_NAMES[value] };
   }
   function detailSections(t) {
     var flat = S.c.bg !== 'photo', inactive = !materialApplies();
     function options(axis, values, disabled) { return values.map(function (value) { return choice(axis, value, disabled); }); }
     function link(group, description) { return { action: 'group.' + group, label: translate(DETAIL_NAMES[group] || 'Apps on Home'), description: translate(description) }; }
     if (t.group === 'software') return SOFTWARE.sections(S.c.language);
+    if (t.group === 'hdmi') return HDMI.sections(S.c.language);
+    if (t.group === 'sound') return [{ id: 'sound', items: [link('hdmi', 'Reconnect the soundbar when audio drops out')] }];
     if (t.group === 'remote' || t.group === 'spotify-link') return SETUP.sections(t.group, S.c.language);
     if (t.group === 'display') return [{ id: 'display', title: translate('Appearance'), items: [
       link('background', 'Wallpaper, colour and rotation'),
       link('typography', 'Font for apps and clock'),
-      link('focus', 'Selection style and glass material')
+      link('focus', 'Selection style and glass material'),
+      link('rest', 'Hide the interface after inactivity')
     ] }];
     if (t.group === 'homescreen') return [{ id: 'homescreen', title: translate('Organisation'), items: [
       link('layout', 'App layout and controls position'),
@@ -926,6 +936,7 @@
     ] }];
     if (t.group === 'addons' || t.group === 'addon-detail') return addonSections(t);
     if (t.group === 'language') return [{ id: 'language', title: translate('Language'), horizontal: true, items: options('language', ['de', 'en']) }];
+    if (t.group === 'rest') return [{ id: 'homeIdleSeconds', title: translate('Hide interface after'), items: options('homeIdleSeconds', HOME_IDLE_VALUES), reason: translate('For every background. The first remote key restores the interface.') }];
     if (t.group === 'clock') return [{ id: 'dateVisible', title: translate('Show date'), horizontal: true, items: options('dateVisible', [true, false]), reason: translate('Date below the clock, using the TV time zone.') }];
     if (t.group === 'spotify') return [
       { id: 'spotifyEnabled', title: translate('Player on Home'), horizontal: true, items: options('spotifyEnabled', [true, false]) },
@@ -1092,6 +1103,8 @@
     else if (item.action === 'background.aerial') { openWallpaper(true); previewWallpaper(top(), top().i, false, true); }
     else if (item.action === 'aerial.gallery') { openWallpaper(true); previewWallpaper(top(), top().i, false, true); }
     else if (item.action.indexOf('software.') === 0) SOFTWARE.request(item.action.substring(9));
+    else if (item.action === 'hdmi.reset') push({ id: 'message', msg: 'hdmiReset', content: HDMI.confirm(S.c.language), f: { b: 0 } });
+    else if (item.action.indexOf('hdmi.') === 0) HDMI.request(item.action.substring(5));
     else if (item.action.indexOf('addon.') === 0) {
       var parts = item.action.split('.'), addon = addonItem(parts.slice(2).join('.'), ADDONS.state());
       if (parts[1] === 'tab') { t.addonTab = parts[2]; t.addonScroll = 0; }
@@ -1123,7 +1136,7 @@
   V.appearance = {
     norm: function (t) {
       var rows = detailRows(t), exists = false, applied = null;
-      var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', rotation: 'mode', clock: 'dateVisible', spotify: 'spotifyEnabled', language: 'language' }[t.group];
+      var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', rotation: 'mode', clock: 'dateVisible', spotify: 'spotifyEnabled', language: 'language', rest: 'homeIdleSeconds' }[t.group];
       rows.forEach(function (items) { items.forEach(function (item) {
         if (item.action === t.f.action) exists = true;
         if (item.axis === axis && item.value === S.c[axis]) applied = item;
@@ -1161,7 +1174,7 @@
       if (k === 'left') t.f.b = Math.max(0, t.f.b - 1);
       else if (k === 'right') t.f.b = Math.min(A.length - 1, t.f.b + 1);
       else if (k === 'back') pop();
-      else if (k === 'ok') { a = A[t.f.b][0]; pop(); if (a === 'samsung') perform(ORIGINAL_HOME, FrameDevice.home); else if (a === 'addonRemove') ADDONS.request('remove', t.addonId); else if (a === 'remoteForget') SETUP.command('unpair', t.deviceId); else if (a === 'signout') perform(translate('Spotify account'), FrameDevice.spotify.signOut); }
+      else if (k === 'ok') { a = A[t.f.b][0]; pop(); if (a === 'hdmiReset') HDMI.request('reset'); else if (a === 'samsung') perform(ORIGINAL_HOME, FrameDevice.home); else if (a === 'addonRemove') ADDONS.request('remove', t.addonId); else if (a === 'remoteForget') SETUP.command('unpair', t.deviceId); else if (a === 'signout') perform(translate('Spotify account'), FrameDevice.spotify.signOut); }
     },
     point: function (t, z, i) { if (z === 'act') { t.f.b = i; this.key(t, 'ok'); } }
   };
@@ -1281,11 +1294,11 @@
   }
 
   function syncHomeIdle() {
-    var eligible = S.c && top().id === 'home' && S.c.bg === 'photo' && wall(S.c.wall).video && !document.hidden;
+    var eligible = S.c && S.c.homeIdleSeconds > 0 && top().id === 'home' && !document.hidden && !window.CleanFrameEditorEditing;
     if (!eligible) { clearTimeout(homeIdleTimer); homeIdleTimer = 0; homeResting = false; }
     else if (!homeResting && !homeIdleTimer) homeIdleTimer = setTimeout(function () {
       homeIdleTimer = 0; homeResting = true; spotifyAwake = false; render();
-    }, 30000);
+    }, S.c.homeIdleSeconds * 1000);
   }
   function homeActivity() {
     var wasResting = homeResting;
@@ -1799,6 +1812,7 @@
     } else if (batch.status === 'complete' && batch.total) status = '<p class="addon-progress">' + esc(addonText('Updates completed') + ' · ' + batch.completed + '/' + batch.total) + '</p>';
     if (state.error) status += '<p class="setting-error">' + esc(state.error) + '</p>';
     setHTML(appearanceStatus, status);
+    if (t.group === 'rest' || t.group === 'hdmi') { var activeChoice = appearanceRows.querySelector('.is-focus'); if (activeChoice) activeChoice.scrollIntoView({ block: 'nearest' }); }
     setHTML(appearanceDesc, '<span class="remote-key">OK</span><span>' + esc(addonText(t.group === 'addons' ? 'Choose an extension' : 'Manage extension')) + '</span>');
   }
   function renderSoftwareUpdate(t, command) {
@@ -1860,7 +1874,7 @@
         + '<div class="setting-slider' + (t.f.action === 'spotify.transparency' ? ' is-selected' : '') + '"><input class="' + (t.f.action === 'spotify.transparency' ? 'is-focus' : '') + '" type="range" min="0" max="100" step="5" tabindex="-1" aria-label="' + translate('Transparency') + '" data-z="detail" data-i="0" data-id="spotify.transparency" data-action="spotify.transparency"><output></output></div>'
         + '<p class="setting-reason">' + translate('0% solid · 100% transparent') + '</p></section>';
       return '<section class="setting-section' + (section.horizontal ? ' is-horizontal' : '') + ' section-' + section.id + '">'
-        + (section.title ? '<h3 class="setting-label" id="setting-' + section.id + '">' + translate(section.title) + '</h3>' : '')
+        + (section.title ? '<h3 class="setting-label" id="setting-' + section.id + '">' + esc(translate(section.title)) + '</h3>' : '')
         + '<div class="setting-options"' + (section.items[0].axis ? ' role="radiogroup" aria-label="' + esc(translate(section.title || LOOK_NAMES[section.id] || DETAIL_NAMES[t.group])) + '"' : '') + '>'
         + section.items.map(function (item) {
           var body = '';
@@ -2394,6 +2408,7 @@
   window.addEventListener('cleanframe:open-addon', openRequestedAddon);
   window.setTimeout(openRequestedAddon, 1000);
   window.addEventListener('cleanframe:software', function () { if (S.c) { norm(); render(); } });
+  window.addEventListener('cleanframe:hdmi-audio', function () { if (S.c && top().id === 'appearance' && top().group === 'hdmi') { norm(); render(); } });
   window.addEventListener('cleanframe:addons', function () { if (S.c) { norm(); render(); } });
   window.addEventListener('cleanframe:spotify', function (event) { if (SPOTIFY) receiveSpotify(event.detail); });
 

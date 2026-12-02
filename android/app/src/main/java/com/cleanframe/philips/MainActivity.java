@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private volatile SpotifySignInSession spotifySignIn;
     private AddonManager addons;
     private SoftwareUpdateManager software;
+    private HdmiAudio hdmi;
     private boolean resumed;
 
     @Override
@@ -115,6 +116,11 @@ public final class MainActivity extends Activity {
     }
 
     private void createWebView() {
+        hdmi = HdmiAudio.get(this);
+        hdmi.observe(() -> runOnUiThread(() -> {
+            if (webView != null && !isDestroyed()) webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('cleanframe:hdmi-audio',{detail:" + hdmi.state() + "}));", null);
+        }));
+        hdmi.recoverPending();
         try { aerial = new AerialSources(this); } catch (Exception failure) { aerial = null; android.util.Log.w("CleanTVAerial", "Catalogue unavailable", failure); }
         if (addons == null) addons = new AddonManager(this, () -> runOnUiThread(() -> {
             if (webView != null && !isDestroyed()) webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('cleanframe:addons',{detail:" + addons.state() + "}));", null);
@@ -325,6 +331,9 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String software(String request) { return software.request(request); }
+
+        @JavascriptInterface
+        public String hdmiAudio(String operation) { return hdmi.request(operation); }
 
         @JavascriptInterface
         public String spotifyState() { return spotify.state(); }
@@ -546,6 +555,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (hdmi != null) hdmi.observe(null);
         if (addons != null) addons.close();
         if (software != null) software.close();
         if (spotify != null) { spotify.close(); spotify = null; }

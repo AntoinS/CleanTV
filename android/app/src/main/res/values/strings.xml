@@ -16,5 +16,6 @@
     <string name="spotify_connected">Spotify is connected</string>
     <string name="spotify_returning">Returning to CleanTV shortly.</string>
     <string name="spotify_failed">Could not finish connecting. Open sign in again. Your existing connection is unchanged.</string>
+    <string name="hdmi_working">Checking the HDMI audio connection…</string>
 </resources>
 

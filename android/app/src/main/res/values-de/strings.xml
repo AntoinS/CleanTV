@@ -15,4 +15,5 @@
     <string name="spotify_connected">Spotify ist verbunden</string>
     <string name="spotify_returning">Du kehrst gleich zu CleanTV zurück.</string>
     <string name="spotify_failed">Die Verbindung konnte nicht abgeschlossen werden. Öffne die Anmeldung erneut. Deine bisherige Verbindung bleibt erhalten.</string>
+    <string name="hdmi_working">HDMI-Tonverbindung wird geprüft …</string>
 </resources>

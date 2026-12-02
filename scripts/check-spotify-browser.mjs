@@ -34,7 +34,7 @@ try {
       spotifyAccess: () => { window.__calls.push(['access']); return '{"ok":true}'; },
       spotifyLink: op => { if(op==='begin')window.__calls.push(['signin']); return JSON.stringify(op==='state'?{phase:'pending',expiresAt:Date.now()+600000}:{ok:true}); }
     };
-    if (!localStorage.getItem('cleanframe.home.v1')) localStorage.setItem('cleanframe.home.v1', JSON.stringify({ layout: 'list', bg: 'photo', wallpaper: 'alpine', language: 'de', apps: 'icons', controls: 'both', home: ['youtube', 'netflix', 'spotify'] }));
+    if (!localStorage.getItem('cleanframe.home.v1')) localStorage.setItem('cleanframe.home.v1', JSON.stringify({ homeIdleSeconds: 0, layout: 'list', bg: 'photo', wallpaper: 'alpine', language: 'de', apps: 'icons', controls: 'both', home: ['youtube', 'netflix', 'spotify'] }));
   });
   await page.goto(preview.baseURL + '/home/');
   await page.waitForFunction(() => ShoreQA.ready());
@@ -279,6 +279,7 @@ try {
   await page.route('https://sylvan.apple.com/**', route => route.fulfill({ path: root + 'scripts/fixtures/aerial-test.webm', contentType: 'video/webm' }));
   await page.emulateMedia({reducedMotion:'reduce'});
   await publish({status:'playing',title:'Remote playback',errorMessage:'',position:10000});
+  await page.evaluate(() => ShoreQA.preferences({homeIdleSeconds:30}));
   for (const layout of ['dock','list']) {
     await page.evaluate(layout => { ShoreQA.scene('home'); ShoreQA.look({bg:'photo',wall:CleanFrameAerials[0].id,layout}); }, layout);
     await page.waitForFunction(() => ShoreQA.ready());
@@ -307,9 +308,9 @@ try {
   }
   pass('Video Home rests after 30 seconds; Spotify/menus hide together, metadata cannot wake it, the first remote key only restores the previous focus. App highlights never remain under utility focus.');
   await scene('settings');
-  assert.equal(await page.locator('.settings-group').count(), 5);
+  assert.equal(await page.locator('.settings-group').count(), 6);
   assert.ok(await page.locator('.settings-group').last().evaluate(e => e.getBoundingClientRect().bottom < document.querySelector('.settings-overview-hint').getBoundingClientRect().top));
   assert.deepEqual(errors, []);
-  pass('Five settings categories fit the screen; no uncaught browser errors.');
+  pass('Six settings categories fit the screen; no uncaught browser errors.');
   writeFileSync(out + 'spotify-checks.json', JSON.stringify({ scope: 'Synthetic Android boundary only; real MediaSession controls need TV verification.', checks, errors }, null, 2));
 } finally { await page.close(); await preview.close(); }

@@ -71,3 +71,15 @@ certificate, downloaded from [Apple PKI](https://www.apple.com/certificateauthor
 fingerprint is `b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024`.
 It is a trust anchor only for `sylvan.apple.com`, not a private key or an app-wide
 replacement for Android's trust store.
+
+
+## Local HDMI maintenance
+
+The Android host uses [LibADB Android 3.1.1](https://github.com/MuntashirAkon/libadb-android/tree/3.1.1)
+under its Apache-2.0 option, with its BSD-3-Clause and MIT notices retained.
+[Bouncy Castle 1.81](https://github.com/bcgit/bc-java/tree/r1rv81) provides
+X.509 certificate encoding for the dedicated local ADB identity.
+LibADB also includes [spake2-java 2.2.1](https://github.com/MuntashirAkon/spake2-java/tree/2.2.1);
+its notices and the Bouncy Castle license are included in
+`android/THIRD_PARTY_LICENSES.txt`. CleanTV does not use wireless pairing or
+network discovery: the maintenance connection is fixed to 127.0.0.1:5555.

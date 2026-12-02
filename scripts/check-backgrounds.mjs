@@ -7,7 +7,8 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const ready=()=>page.waitForFunction(()=>window.ShoreQA?.ready());
 const state=()=>page.evaluate(()=>ShoreQA.state());
 const act=action=>page.evaluate(action=>ShoreQA.activate(action),action);
-const seed={bg:'photo',wall:'daily',layout:'dock',home:['youtube','netflix'],apps:'icons',font:'manrope',controls:'both',focus:'glass',material:'frost',mode:'60',language:'de'};
+// Time-of-day tests deliberately disable inactivity; check-home-idle covers rest mode.
+const seed={homeIdleSeconds:0,bg:'photo',wall:'daily',layout:'dock',home:['youtube','netflix'],apps:'icons',font:'manrope',controls:'both',focus:'glass',material:'frost',mode:'60',language:'de'};
 const personal=[{id:'daily',name:'Daily test',tone:'dark',ut:{tr:'light',br:'light'},thumb:'assets/wallpapers/summit-thumb.jpg',frames:[{minute:0,asset:'assets/wallpapers/night'},{minute:360,asset:'assets/wallpapers/summit'},{minute:1080,asset:'assets/wallpapers/cove'}]}];
 // Use real bundled materials under the synthetic frame's asset prefix.
 await page.route('**/assets/wallpapers/*-field-*.jpg',route=>route.fulfill({path:root+'app/assets/materials/'+new URL(route.request().url()).pathname.split('/').pop(),contentType:'image/jpeg'}));

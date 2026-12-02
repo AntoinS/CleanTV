@@ -15,8 +15,8 @@ import uuid
 from urllib.parse import urlsplit, parse_qs
 from preview import Preview, PreviewServer, ROOT
 
-PREF_KEYS = 'bg wall layout apps font controls focus material mode dateVisible spotifyEnabled spotifySurface spotifyTransparency controlsPosition language home'.split()
-DEFAULT_PREFS = dict(bg='photo',wall='summit',layout='dock',apps='icons',font='manrope',controls='text',focus='glass',material='tint',mode='fixed',dateVisible=True,spotifyEnabled=True,spotifySurface='cover',spotifyTransparency=60,controlsPosition='top',language='de',home=['youtube','netflix','primevideo','spotify','appletv'])
+PREF_KEYS = 'bg wall layout apps font controls focus material mode dateVisible spotifyEnabled spotifySurface spotifyTransparency controlsPosition language homeIdleSeconds home'.split()
+DEFAULT_PREFS = dict(bg='photo',wall='summit',layout='dock',apps='icons',font='manrope',controls='text',focus='glass',material='tint',mode='fixed',dateVisible=True,spotifyEnabled=True,spotifySurface='cover',spotifyTransparency=60,controlsPosition='top',language='de',homeIdleSeconds=30,home=['youtube','netflix','primevideo','spotify','appletv'])
 
 def encode(value): return json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8')
 def atomic(path, value):
@@ -73,7 +73,7 @@ class Store:
             if etag != expected: raise DraftConflict('Der Entwurf wurde während des TV-Abrufs geändert. Nichts überschrieben; bitte erneut versuchen.')
             stamp = time.strftime('%Y-%m-%dT%H:%M:%S%z')
             updated = copy.deepcopy(project)
-            prefs = {key: captured['preferences'][key] for key in PREF_KEYS}
+            prefs = {key: captured['preferences'].get(key, DEFAULT_PREFS[key]) for key in PREF_KEYS}
             updated.update(design=captured['design'], preferences=prefs, basePrefs=copy.deepcopy(prefs),
                            baseCapturedAt=stamp, guides=[], undo=[], redo=[],
                            tvSource=dict(version=captured['version'], apps=captured['apps'], addons=captured['addons']))

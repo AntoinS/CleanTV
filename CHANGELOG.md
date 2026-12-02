@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 — 2026-12-02
+
+- Configure Home rest mode for every background: off, 15/30 seconds, or 1/2/5/10 minutes; 30 seconds remains the default. The first remote key restores the interface without activating a hidden control.
+- Add Sound → HDMI audio with an experimental reset for the tested Philips TPM191E firmware. It disconnects ARC through the manufacturer's HDMI control path, then renegotiates with the soundbar and verifies the audio output.
+- Use a dedicated, encrypted, loopback-only ADB identity after one Android authorization. Preserve HDMI settings with a durable recovery journal; no root, Mac, daemon or automatic repeated resets are required.
+- Add localized status, confirmation and error handling plus editor previews for the new settings. Settings, Spotify, Home and iPhone pairing remain unchanged.
+
+This is a software ARC/CEC restart, not an electrical HDMI hot-plug. Recovery of an active Sonos audio dropout still needs observation during a real fault.
+
 ## 0.10.0 — 2026-12-02
 
 - Stream 139 Apple aerial videos directly from Apple as silent moving Home backgrounds, with gallery previews and a transparent app dock.

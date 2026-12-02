@@ -8,7 +8,7 @@ const out=join(release,'previews');mkdirSync(out,{recursive:true});
 const app=await openEditor(join(root,'.local/editor'));
 const page=await app.browser.newPage({viewport:{width:1600,height:1000}}),errors=[],reports=[];
 page.on('pageerror',error=>errors.push(error.message));
-const views=['appearance.software','home','settings','apps','editor','wallpaper','appearance.background','appearance.aerial','appearance.layout','appearance.typography','appearance.focus','appearance.rotation','appearance.clock','appearance.spotify','appearance.language','appearance.samsung','message.leave','message.signout','message.error','qr'];
+const views=['appearance.rest','appearance.sound','appearance.hdmi','appearance.software','home','settings','apps','editor','wallpaper','appearance.background','appearance.aerial','appearance.layout','appearance.typography','appearance.focus','appearance.rotation','appearance.clock','appearance.spotify','appearance.language','appearance.samsung','message.leave','message.signout','message.error','qr'];
 try{
  await page.goto(app.url+'/editor/');await ready(page);await page.selectOption('#scenario','playing');
  for(const resolution of [2160,1080,720])for(const language of ['de','en'])for(const layout of ['dock','list']){
@@ -21,7 +21,7 @@ try{
     const context=CleanFrameDesign.context(),items=CleanFrameDesign.elements(),issues=[];
     const visibleActions=items.filter(e=>e.visible&&(e.action||e.id==='qrBack'));
     for(const item of visibleActions){const node=CleanFrameDesign.element(item.id)?.el;if(!node||node.getAttribute('aria-disabled')==='true')continue;
-     const r=item.rect;let parent=node,customized=false;while(parent){const entry=items.find(e=>e.id===parent.getAttribute('data-design-id'));if(entry&&Object.keys(entry.style).some(k=>['offsetX','offsetY','width','height'].includes(k)))customized=true;parent=parent.parentElement;}const scroll=!customized&&node.closest('#phList,#shelf,.grid-view,.ed-other-view');
+     const r=item.rect;let parent=node,customized=false;while(parent){const entry=items.find(e=>e.id===parent.getAttribute('data-design-id'));if(entry&&Object.keys(entry.style).some(k=>['offsetX','offsetY','width','height'].includes(k)))customized=true;parent=parent.parentElement;}const scroll=!customized&&node.closest('#phList,#shelf,.grid-view,.ed-other-view,.detail-rest .appearance-rows,.detail-hdmi .appearance-rows');
      if(!scroll&&(r.x< -2||r.y< -2||r.x+r.width>1922||r.y+r.height>1082))issues.push(item.id+': outside stage');
      if(r.width<8||r.height<8)issues.push(item.id+': too small');
     }
@@ -46,7 +46,7 @@ try{
     return {context,elementCount:items.length,issues};
    });
    reports.push({resolution,language,layout,view,...report});
-   if(['home','settings','appearance.spotify','qr','message.signout'].includes(view))await page.locator('#surface').screenshot({path:join(out,`${layout}-${language}-${resolution}-${view}.png`)});
+   if(['home','settings','appearance.rest','appearance.hdmi','appearance.spotify','qr','message.signout'].includes(view))await page.locator('#surface').screenshot({path:join(out,`${layout}-${language}-${resolution}-${view}.png`)});
    if(view==='home'){
     await page.selectOption('#playerState','expanded');await page.waitForTimeout(120);await page.locator('#surface').screenshot({path:join(out,`${layout}-${language}-${resolution}-player-expanded.png`)});await page.selectOption('#playerState','compact');
    }

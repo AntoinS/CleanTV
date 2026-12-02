@@ -45,6 +45,7 @@
     remotePermission: function (operation, done) { action('remotePermission', [operation], done); },
     addons: typeof native.addons === 'function' ? function (request) { return invoke('addons', [JSON.stringify(request)], request.action === 'state' ? 'installed' : null); } : null,
     software: typeof native.software === 'function' ? function (request) { return invoke('software', [JSON.stringify(request)], request.action === 'state' ? 'current' : null); } : null,
+    hdmiAudio: typeof native.hdmiAudio === 'function' ? function (operation) { return invoke('hdmiAudio', [operation], 'phase'); } : null,
     defaultApps: function () {
       var entries;
       try { entries = installed(); } catch (err) { return []; }

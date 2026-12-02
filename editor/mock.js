@@ -39,7 +39,14 @@
     },300);return ok();
   }
   window.CleanFrameSoftwareMock={state:()=>structuredClone(software),set(value){Object.assign(software,value);publishSoftware();}};
-  window.CleanFrameNative={
+  const hdmi={phase:'checked',authorized:true,supported:true,ready:true,receiver:'Soundbar',port:1,busy:false,simulated:true};
+  function hdmiAudio(operation){
+    if(operation==='state'||hdmi.busy)return JSON.stringify(hdmi);
+    Object.assign(hdmi,{busy:true,phase:operation==='reset'?'disconnecting':'checking',error:''});
+    setTimeout(()=>{Object.assign(hdmi,{busy:false,phase:operation==='reset'?'complete':'checked',authorized:true});window.dispatchEvent(new CustomEvent('cleanframe:hdmi-audio',{detail:{...hdmi}}));},500);
+    return JSON.stringify(hdmi);
+  }
+  window.CleanFrameNative={hdmiAudio,
     software:softwareRequest,
     apps:()=>JSON.stringify(apps),spotifyState:()=>JSON.stringify(media),spotifyObserve:ok,
     launchApp:id=>{calls.push(['launch',id]);notice('Vorschau: '+(apps.find(a=>a.appId===id)?.name||id)+' öffnen');return ok();},

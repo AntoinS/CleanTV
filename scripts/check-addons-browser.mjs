@@ -23,7 +23,7 @@ try {
  const act=a=>page.evaluate(a=>ShoreQA.activate(a),a);
  const scene=s=>page.evaluate(s=>ShoreQA.scene(s),s);
  const ready=()=>page.waitForFunction(()=>!__addons.busy);
- await scene('settings');assert.equal(await page.locator('.settings-group').count(),5);
+ await scene('settings');assert.equal(await page.locator('.settings-group').count(),6);
  await act('settings.group.display');await act('group.background');await page.keyboard.press('Escape');assert.equal(await page.locator('#appearanceTitle').textContent(),'Anzeige');
  await scene('settings');await act('settings.group.addons');await act('addon.refresh');await ready();
  await act('addon.details.spotify');await act('addon.remove.spotify');await page.keyboard.press('Escape');assert.ok(await page.evaluate(()=>__addons.installed.spotify));
