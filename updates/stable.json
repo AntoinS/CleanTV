@@ -4,12 +4,12 @@
   "kind": "native",
   "name": "CleanTV",
   "packageName": "com.cleanframe.philips",
-  "version": "0.10.0",
-  "versionName": "0.10.0-android39",
-  "versionCode": 39,
+  "version": "0.11.0",
+  "versionName": "0.11.0-android44",
+  "versionCode": 44,
   "minAndroidApi": 31,
-  "apkUrl": "https://github.com/AntoinS/CleanTV/releases/download/v0.10.0/CleanTV-0.10.0-android39.apk",
-  "sha256": "f1d1a6578c953cb149960c59ded941b9c01f65c26edd18f963d24f0bfc21ad37",
+  "apkUrl": "https://github.com/AntoinS/CleanTV/releases/download/v0.11.0/CleanTV-0.11.0-android44.apk",
+  "sha256": "5f1459a62d9d8c665e7f979494a5f20fb7fbe1ce0c4b150c6a9c9e2e2a27a12c",
   "signerSha256": "bbdba43ea0077e02afd0d3c7b74c0d52581dfa28d49508464ada0fbc08734e90",
-  "notes": "Apple-Videos direkt als bewegter Hintergrund, transparente App-Leiste und Ruhemodus nach 30 Sekunden. Eindeutiger Fokus, Spotify-Anzeige vom aktiven Gerät und 24-Stunden-Uhr. Am Philips geprüft und bestätigt. Einstellungen und Anmeldungen bleiben erhalten. Öffentliche APK ohne gekaufte persönliche Bilder."
+  "notes": "Ruhemodus für Standbilder und Videos: Timer von 15 Sekunden bis 10 Minuten oder Aus. Neuer experimenteller HDMI-Ton-Reset für die geprüfte Philips-Firmware, nach einmaliger Android-Freigabe ohne Mac. Mit Sonos geprüft; die Behebung eines akuten Aussetzers ist noch nicht bestätigt. Einstellungen und Anmeldungen bleiben erhalten. Öffentliche APK ohne gekaufte persönliche Bilder."
 }
