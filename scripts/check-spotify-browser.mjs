@@ -66,10 +66,12 @@ try {
   await group('clock'); await act('choice.dateVisible.true'); await scene('home');
   pass('Date preference survives appearance changes, app editing and reload.');
 
+  // Leave time for the browser round trip on CI, then begin the input timer
+  // with the clock already paused. Capturing Date.now() + 100 can be too late.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10000));
   await page.keyboard.press('ArrowDown');
   assert.equal((await state()).focusAction, 'spotify.toggle');
   await page.evaluate(() => { window.__button = document.querySelector('[data-action="spotify.toggle"]'); });
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   await page.keyboard.press('Enter');
   assert.deepEqual(await page.evaluate(() => __calls.at(-1)), ['control', 'toggle']);
   await publish({ status: 'paused', title: 'Changed <img onerror=alert(1)>', position: 34000, deviceName: 'MacBook Pro' });
@@ -194,7 +196,7 @@ try {
   await page.waitForFunction(() => document.getElementById('spotifyFallback').hidden === false);
   // Slow 4K screenshots must not consume the 2.5-second idle timeout. Advance
   // explicitly below so geometry is checked after the reveal, before collapse.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10000));
   async function checkGlass(expanded, bg) {
     const material = await page.evaluate(expanded => {
       const image = document.getElementById(expanded ? 'spotifyGlassExpanded' : 'spotifyGlass'), stage = document.getElementById('stage');
@@ -284,7 +286,7 @@ try {
     await page.evaluate(layout => { ShoreQA.scene('home'); ShoreQA.look({bg:'photo',wall:CleanFrameAerials[0].id,layout}); }, layout);
     await page.waitForFunction(() => ShoreQA.ready());
     await page.evaluate(() => ShoreQA.preferences({controlsPosition:'top',spotifyEnabled:true}));
-    await page.clock.pauseAt(await page.evaluate(() => Date.now()+100));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()+10000));
     await page.evaluate(() => ShoreQA.focus('util.settings'));
     assert.equal((await state()).focusAction,'util.settings');
     assert.equal(await page.locator('.dock .on-sel,.dock .tile.is-sel,.ph-row.is-sel,.ph-plate.on-sel').count(),0);

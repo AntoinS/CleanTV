@@ -23,6 +23,7 @@ jobs:
       - run: node scripts/check-android-browser.mjs
       - run: node scripts/check-options-browser.mjs
       - run: node scripts/check-spotify-browser.mjs
+      - run: node scripts/check-home-idle.mjs
       - run: npm run check:editor
       - run: node scripts/check-software-browser.mjs
       - run: python scripts/test-editor-tools.py && python scripts/test-editor-workspace.py

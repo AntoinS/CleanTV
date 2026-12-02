@@ -16,9 +16,11 @@ try{
  await page.goto(preview.baseURL+'/home/');await page.waitForFunction(()=>ShoreQA.ready());
  assert.equal(await page.evaluate(()=>ShoreQA.state().committed.homeIdleSeconds),30);
  for(const layout of ['list','dock'])for(const bg of ['photo','dark','light']){
-  await page.evaluate(({layout,bg})=>{ShoreQA.scene('home');ShoreQA.preferences({layout,bg,homeIdleSeconds:15});ShoreQA.nav('left');},{layout,bg});
+  await page.evaluate(({layout,bg})=>{ShoreQA.scene('home');ShoreQA.preferences({layout,bg,homeIdleSeconds:15});},{layout,bg});
   await page.waitForFunction(()=>ShoreQA.ready());
-  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+100));
+  // Pause with enough headroom for CI, then start the inactivity interval.
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+10000));
+  await page.evaluate(()=>ShoreQA.nav('left'));
   const before=await page.evaluate(()=>({focus:ShoreQA.state().focusAction,calls:__calls.length}));
   await page.clock.fastForward(14000);assert.equal(await resting(),false);
   await page.clock.fastForward(1200);assert.equal(await resting(),true);
