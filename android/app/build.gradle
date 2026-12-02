@@ -31,6 +31,17 @@ android {
 def syncCleanFrameAssets = tasks.register('syncCleanFrameAssets', Sync) {
     from('../../app') {
         exclude 'config.xml', '**/.DS_Store', 'assets/private-fonts/**'
+        if (project.findProperty('personalWallpapers') == 'true') exclude 'assets/personal-wallpapers.js'
+    }
+    if (project.findProperty('personalWallpapers') == 'true') {
+        from('../../.local/personal-wallpapers') {
+            include '*.jpg'
+            into 'assets/personal-wallpapers'
+        }
+        from('../../.local/personal-wallpapers/catalog.js') {
+            rename 'catalog.js', 'personal-wallpapers.js'
+            into 'assets'
+        }
     }
     from('../../LICENSE')
     from('../../THIRD_PARTY_NOTICES.md')

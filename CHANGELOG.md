@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 — 2026-12-02
+
+- Stream 139 Apple aerial videos directly from Apple as silent moving Home backgrounds, with gallery previews and a transparent app dock.
+- Rest video Home as a small pill after 30 seconds, hiding menus and Spotify together; the first key wakes without activating a hidden control.
+- Clear the remembered app highlight when menus or Spotify have focus.
+- Read and refresh Spotify account playback metadata independently of the TV session, including locally served artwork and rate-limit backoff.
+- Release playback on leaving Home or putting the TV in standby; retain a static fallback on connection failure and retry automatically.
+- Add domain-scoped trust for Apple's official CDN certificate while retaining Android's TLS verification.
+- Show a 24-hour clock and support private, time-scheduled wallpaper packs with matching prepared glass materials.
+- Include the new background choices in the Mac editor. Purchased personal imagery is excluded from public downloads.
+
+The public APK contains no purchased coastline images; the owner's local TV build includes the private pack. Existing add-ons, accounts and Home configuration are preserved.
+
 ## 0.9.1 — 2026-11-11
 
 - Give compact and expanded Spotify players the same prepared Frost material as Home, with a milky glass veil and aligned wallpaper details.

@@ -13,8 +13,8 @@ CleanTV ist eine App und optionale Home-Oberfläche, **keine Ersatz-Firmware**. 
 | Bereich | Funktionen |
 | --- | --- |
 | Startbildschirm | Listen- und Dock-Layout, App-Reihenfolge, Symbole und Beschriftungen, All apps |
-| Darstellung | Foto-, helle und dunkle Hintergründe, Schrift, Fokusdarstellung, Rundungen und Transparenz |
-| Alltag | Uhrzeit und optionales Datum, Deutsch und Englisch, gruppierte Einstellungen |
+| Darstellung | Fotos, dynamische persönliche Bildpakete, Apple-Videos als gestreamter Hintergrund, helle/dunkle Flächen, Schrift und Transparenz |
+| Alltag | 24-Stunden-Uhr und Datum, Deutsch/Englisch, gruppierte Einstellungen, Video-Ruhemodus nach 30 Sekunden |
 | Spotify | Kompakter und aufgeklappter Player, Cover, Fortschritt, Wiedergabesteuerung, QR-Anmeldung und Abmelden |
 | iPhone Remote | Experimentelle Steuerung über die Apple-TV-Fernbedienung im Kontrollzentrum, einschließlich unterstützter Texteingabe |
 | Add-ons | Installiert/Entdecken, Paketdetails, Einrichtung, Aktivierung und Android-bestätigte Installation/Deinstallation |

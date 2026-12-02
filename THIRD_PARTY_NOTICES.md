@@ -55,3 +55,19 @@ unmodified, under MPL-2.0. The pinned source revision is recorded in
 app/vendor/spatial-navigation-source.json; source and license are distributed
 in app/vendor/. CleanFrame's integration is implemented separately in design.js.
 https://github.com/luke-chang/js-spatial-navigation
+
+## Apple aerial video references
+
+Apple TV aerial videos and preview images remain Apple's content and are loaded
+from Apple servers. They are not distributed under this repository's MIT licence
+and are not included in its source or APK. Catalogue references were obtained from
+[Benjamin Mayo's gallery](https://bzamayo.com/watch-all-the-apple-tv-aerial-video-screensavers)
+and Apple's aerial resources on 2 December 2026. Personal purchased wallpaper packs
+are excluded from public source and public packages.
+
+`android/app/src/main/res/raw/apple_root_ca.pem` is Apple's public Root CA
+certificate, downloaded from [Apple PKI](https://www.apple.com/certificateauthority/)
+([DER source](https://www.apple.com/appleca/AppleIncRootCertificate.cer)). Its SHA-256
+fingerprint is `b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024`.
+It is a trust anchor only for `sylvan.apple.com`, not a private key or an app-wide
+replacement for Android's trust store.

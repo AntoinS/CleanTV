@@ -276,6 +276,36 @@ try {
   }
   pass('Editor movement/resize keeps Frost registered; opacity endpoints remove or fully tint the background without fading content.');
   await page.clock.resume();
+  await page.route('https://sylvan.apple.com/**', route => route.fulfill({ path: root + 'scripts/fixtures/aerial-test.webm', contentType: 'video/webm' }));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await publish({status:'playing',title:'Remote playback',errorMessage:'',position:10000});
+  for (const layout of ['dock','list']) {
+    await page.evaluate(layout => { ShoreQA.scene('home'); ShoreQA.look({bg:'photo',wall:CleanFrameAerials[0].id,layout}); }, layout);
+    await page.waitForFunction(() => ShoreQA.ready());
+    await page.evaluate(() => ShoreQA.preferences({controlsPosition:'top',spotifyEnabled:true}));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()+100));
+    await page.evaluate(() => ShoreQA.focus('util.settings'));
+    assert.equal((await state()).focusAction,'util.settings');
+    assert.equal(await page.locator('.dock .on-sel,.dock .tile.is-sel,.ph-row.is-sel,.ph-plate.on-sel').count(),0);
+    await page.clock.fastForward(29000);
+    assert.equal(await page.locator('#stage').evaluate(e=>e.classList.contains('is-home-resting')),false);
+    await publish({title:'Metadata changed without a remote key'});
+    await page.clock.fastForward(1500);
+    assert.equal(await page.locator('#stage').evaluate(e=>e.classList.contains('is-home-resting')),true);
+    await page.clock.runFor(450);
+    assert.equal(await page.locator('#spotifyPlayer').isVisible(),false);
+    assert.equal(await page.locator('#utils').isVisible(),false);
+    assert.equal(await page.locator('#home').evaluate(e=>getComputedStyle(e,'::after').opacity),'1');
+    const calls=await page.evaluate(()=>__calls.filter(c=>c[0]==='control'||c[0]==='launch').length);
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(450);
+    assert.equal((await state()).focusAction,'util.settings');
+    assert.equal(await page.locator('#spotifyPlayer').isVisible(),true);
+    assert.equal(await page.locator('#stage').evaluate(e=>e.classList.contains('is-home-resting')),false);
+    assert.equal(await page.evaluate(()=>__calls.filter(c=>c[0]==='control'||c[0]==='launch').length),calls);
+    await page.clock.resume();
+  }
+  pass('Video Home rests after 30 seconds; Spotify/menus hide together, metadata cannot wake it, the first remote key only restores the previous focus. App highlights never remain under utility focus.');
   await scene('settings');
   assert.equal(await page.locator('.settings-group').count(), 5);
   assert.ok(await page.locator('.settings-group').last().evaluate(e => e.getBoundingClientRect().bottom < document.querySelector('.settings-overview-hint').getBoundingClientRect().top));

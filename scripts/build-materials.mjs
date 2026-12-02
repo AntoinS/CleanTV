@@ -2,10 +2,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { openPreview, root } from './browser.mjs';
 
+const personal = process.argv.includes('--personal');
 const catalogue = JSON.parse(readFileSync(root + 'app/assets/wallpapers/SOURCES.json', 'utf8'));
+if (personal) catalogue.push(...JSON.parse(readFileSync(root + '.local/personal-wallpapers/frames.json', 'utf8')));
 const requested = process.argv[2] ? process.argv[2].split(',') : catalogue.map(w => w.id);
 if (requested.some(id => !catalogue.some(w => w.id === id))) throw Error('Unknown wallpaper');
-const destination = root + '.local/materials/builder/';
+const destination = root + (personal ? '.local/personal-wallpapers/' : '.local/materials/builder/');
 mkdirSync(destination, { recursive: true });
 // Preserve the reviewed density of the original nine Soft surfaces.
 const softTint = { misty: .43303399, cove: .389543, forest: .43034609, valley: .51301798,
@@ -17,10 +19,10 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   await page.goto(preview.baseURL + '/build/dock.html');
   for (const id of requested) {
-    const result = await page.evaluate(async ({ id, fixedTint }) => {
+    const result = await page.evaluate(async ({ id, fixedTint, personal }) => {
       const W = 1920, H = 1080, P = 96;
       const canvas = (w = W, h = H) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-      const image = new Image(); image.src = '/home/assets/wallpapers/' + id + '.jpg'; await image.decode();
+      const image = new Image(); image.src = '/home/assets/' + (personal ? 'personal-wallpapers/' : 'wallpapers/') + id + '.jpg'; await image.decode();
       const photo = canvas(), pc = photo.getContext('2d'), scale = Math.max(W / image.width, H / image.height);
       pc.drawImage(image, (W - image.width * scale) / 2, (H - image.height * scale) / 2, image.width * scale, image.height * scale);
       const padded = canvas(W + 2 * P, H + 2 * P), pad = padded.getContext('2d');
@@ -73,7 +75,7 @@ try {
       sc.putImageData(pixels, 0, 0); sc.fillStyle = 'rgba(4,10,12,' + tint + ')'; sc.fillRect(0, 0, W, H);
       files['study-soft'] = soft.toDataURL('image/jpeg', .94).split(',')[1];
       return { files, tint };
-    }, { id, fixedTint: softTint[id] ?? null });
+    }, { id, fixedTint: softTint[id] ?? null, personal });
     for (const [suffix, base64] of Object.entries(result.files)) {
       const bytes = Buffer.from(base64, 'base64');
       writeFileSync(destination + id + '-' + suffix + '.jpg', bytes);

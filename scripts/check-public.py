@@ -53,7 +53,11 @@ font_suffixes = {'.ttf', '.otf', '.woff', '.woff2', '.eot'}
 
 def forbidden(name):
     path = Path(name)
-    return (name.startswith(('.local/', 'dist/', 'node_modules/', 'app/assets/private-fonts/',
+    # This reviewed public CA certificate is not a signing key. Keep the exception
+    # byte-pinned; all other PEM files still count as private material.
+    if name == 'android/app/src/main/res/raw/apple_root_ca.pem':
+        return hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != 'f476b5c8ebe6468094981fb6a986e3d930fd020f6f379248000395a1a854c125'
+    return (name.startswith(('.local/', 'dist/', 'node_modules/', 'app/assets/private-fonts/', 'app/assets/personal-wallpapers/',
                                     'explorations/', 'docs/research/', 'docs/articles/'))
             or private_path(name) or path.suffix.lower() in {'.wgt', '.dll', '.pdb', '.exe'}
             or any(part.lower() in {'bin', 'obj'} for part in path.parts)

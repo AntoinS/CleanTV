@@ -14,7 +14,7 @@ def write(path,value):
     from editor_server import atomic
     atomic(path,value)
 def status(release,state,message):write(release/'status.json',{'state':state,'message':message,'path':str(release),'updated':time.time()})
-def freeze(release,project,storage):
+def freeze(release,project,storage,personal_wallpapers=True):
     from editor_server import fingerprint
     before=fingerprint();release.mkdir(parents=True,exist_ok=False);source=release/'source';source.mkdir()
     status(release,'freezing','Quellcode und Entwurf werden gesichert.')
@@ -28,6 +28,9 @@ def freeze(release,project,storage):
     (release/'source-fingerprint.txt').write_text(before)
     # Editor-only fixtures are private, separate from the packaged assets.
     capture=source/'.local/editor';capture.mkdir(parents=True);write(capture/'project.json',project)
+    personal=ROOT/'.local/personal-wallpapers'
+    if personal_wallpapers and (personal/'catalog.js').is_file():
+        shutil.copytree(personal,source/'.local/personal-wallpapers')
     patch={k:v for k,v in project['preferences'].items() if project['basePrefs'].get(k)!=v}
     write(release/'preferences.json',{'base':project['basePrefs'],'patch':patch,'capturedAt':project.get('baseCapturedAt')})
     metadata=json.loads((ROOT/'package.json').read_text());minimum=metadata['cleanframe']['androidVersionCode']
@@ -36,6 +39,7 @@ def freeze(release,project,storage):
     if config.exists():shutil.copy2(config,release/'toolchain.json')
     inputs={str(p.relative_to(source)):digest(p) for p in sorted(source.rglob('*')) if p.is_file() and '.local' not in p.relative_to(source).parts}
     write(release/'inputs.json',inputs)
+    write(release/'personal-inputs.json',{str(p.relative_to(source)):digest(p) for p in (source/'.local/personal-wallpapers').glob('*') if p.is_file()})
     changes=['# CleanTV TV-Version '+str(version),'','Dieser Stand enthält '+str(len(project['design']['rules']))+' Designanpassungen.','']
     for rule in project['design']['rules']:changes.append('- '+rule['view']+' / '+rule['layout']+' / '+rule['target']+': '+', '.join(k+' = '+str(v) for k,v in rule['style'].items()))
     if patch:changes+=['','## Einstellungen','']+['- '+k+': '+str(v) for k,v in patch.items()]
@@ -52,7 +56,7 @@ def run(release):
     try:
         # Dependencies are locked and shared locally; source inputs themselves are copied.
         os.symlink(ROOT/'node_modules',source/'node_modules',target_is_directory=True)
-        env=os.environ.copy();env['CLEANFRAME_PUBLIC_FONTS']='1';env['CLEANFRAME_BASELINE_DESIGN']='1'
+        env=os.environ.copy();env['CLEANFRAME_PUBLIC_FONTS']='1';env['CLEANFRAME_PUBLIC_WALLPAPERS']='1';env['CLEANFRAME_BASELINE_DESIGN']='1'
         command(['npm','run','check'],env)
         command(['npm','run','check:tools'],env)
         command(['python3','scripts/test-editor-tools.py'],env)
@@ -68,15 +72,19 @@ def run(release):
         env=os.environ.copy();env.update({'JAVA_HOME':config['javaHome'],'ANDROID_HOME':config['sdk'],'ANDROID_SDK_ROOT':config['sdk'],'ANDROID_USER_HOME':config['androidUserHome'],'GRADLE_USER_HOME':config['gradleUserHome']})
         build=release/'build';quoted=str(build).replace('\\','\\\\').replace("'","\\'")
         init=release/'build.init.gradle';init.write_text("gradle.beforeProject { p -> p.layout.buildDirectory.set(new File('"+quoted+"', p.name)) }\n")
-        command([config['gradle'],'-p',str(source/'android'),'-I',str(init),'--offline','--no-daemon','-PcleanframeVersionCode='+str(version['code']),'testDebugUnitTest','lintDebug','assembleDebug'],env,600)
+        personal=(source/'.local/personal-wallpapers/catalog.js').is_file()
+        command([config['gradle'],'-p',str(source/'android'),'-I',str(init),'--offline','--no-daemon','-PpersonalWallpapers='+str(personal).lower(),'-PcleanframeVersionCode='+str(version['code']),'testDebugUnitTest','lintDebug','assembleDebug'],env,600)
         apk=build/'app/outputs/apk/debug/app-debug.apk'
         verifier=Path(config['sdk'])/'build-tools/35.0.0/apksigner'
         verified=subprocess.run([str(verifier),'verify','--print-certs',str(apk)],env=env,capture_output=True,text=True,check=True)
         if config['signerSha256'].lower() not in verified.stdout.lower():raise RuntimeError('Die APK hat nicht den erwarteten Signierschlüssel. Keine TV-Version freigegeben.')
         out=release/('CleanTV-'+version['name']+'.apk');shutil.copy2(apk,out)
         inputs=json.loads((release/'inputs.json').read_text())
+        inputs.update(json.loads((release/'personal-inputs.json').read_text()))
         if any(digest(source/path)!=sha for path,sha in inputs.items()):raise RuntimeError('Gesicherte Quelldateien wurden während der Prüfung verändert.')
         manifest={'version':version,'apk':out.name,'sha256':digest(out),'signerSha256':config['signerSha256'],'checks':checks,'sourceManifestSha256':digest(release/'inputs.json'),'designSha256':digest(source/'app/design.json'),'tvInstalled':False,'nativeQr':'Shared frontend with simulated QR state; real QR and native screenshots verified separately.'}
+        manifest['personalWallpapers']=personal
+        manifest['publicDistributionAllowed']=not personal
         write(release/'manifest.json',manifest)
         status(release,'ready','APK, Vorschauen und Änderungsliste sind fertig. Die Übertragung erfolgt anschließend gemeinsam im Chat.')
     except Exception as error:

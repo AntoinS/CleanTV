@@ -832,3 +832,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .settings-version-button:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 .software-icon{width:72px;height:72px;object-fit:contain;border-radius:16px}
 .software-notes{font-size:24px;line-height:32px;white-space:pre-wrap;overflow-wrap:break-word;margin:24px 0;color:var(--ink)}
+
+/* Aerials stay in the same scene as the UI, including the small settings preview. */
+.aerial-video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover;pointer-events:none}
+.aerial-playing .mat-img,.aerial-playing .ph-field-img,.aerial-playing .spotify-glass-img{visibility:hidden}
+.aerial-playing .mat{visibility:hidden}
+.aerial-playing .ph-field{background:rgba(22,28,32,.48)}
+
+/* A silent Home rests after 30 seconds; the first remote key only wakes it. */
+.at-home .dock,.at-home .ph-scene,.at-home .spotify-player{transition:transform 420ms var(--ease),opacity 260ms ease,visibility 420ms}
+.home::after{content:"";position:absolute;left:916px;bottom:40px;width:88px;height:10px;border-radius:20px;background:rgba(255,255,255,.48);box-shadow:0 1px 5px rgba(0,0,0,.2);opacity:0;transform:translateY(12px);transition:opacity 320ms ease,transform 420ms var(--ease);pointer-events:none}
+.is-home-resting .home::after{opacity:1;transform:translateY(0)}
+.is-home-resting .dock,.is-home-resting .ph-scene{opacity:0;visibility:hidden;transform:translateY(100px) scale(.12)!important;pointer-events:none}
+.is-home-resting .spotify-player{opacity:0;transform:translateY(48px) scale(.9);pointer-events:none}
+.is-home-resting #spotifyPlayer{visibility:hidden}
+.is-home-resting .utils,.is-home-resting .ut-lens,.is-home-resting .util-focus-label,.is-home-resting .app-focus-name,.is-home-resting .cue{opacity:0!important;visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.at-home .dock,.at-home .ph-scene,.at-home .spotify-player,.home::after{transition:none}}

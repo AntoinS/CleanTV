@@ -2,6 +2,13 @@
 
 ## Home
 
+Video Home enters a resting state after 30 seconds without user input. The app
+strip, utility controls and Spotify player withdraw together, leaving a small
+bottom-centred pill; the clock and background remain. Metadata and clock updates
+do not restart the timer. The first remote key only wakes the UI and retains its
+previous focus. Settings and dialogs never enter this mode. Reduced-motion mode
+removes the transition. A menu or Spotify focus has no secondary app highlight.
+
 - Dock: Left/Right scrolls the apps without wrapping. Up enters the top-right controls, starting with Art Mode or the last selected control. Left/Right moves between Art Mode, All apps and Settings. Down or Back returns to the selected app. The clock is at the top left.
 - List: Up/Down scrolls the apps without wrapping. Right enters the bottom-right controls, aligned with the clock above. Up/Down moves between Art Mode, All apps and Settings. Left or Back returns to the selected app. The list fades at both ends as it scrolls.
 - OK opens the selected item. Focus alone never launches an app.
@@ -83,7 +90,7 @@ The native Home operation and startup configuration from 19 October remain separ
 
 ## Clock and rendering
 
-Both layouts show the TV's local time in 12-hour format, without AM/PM or seconds. It updates at the minute boundary and on return to the launcher. No date or clock panel is shown.
+Both layouts show the TV's local time as 00:00–23:59, without AM/PM or seconds. It updates at the minute boundary and on return to the launcher. The optional localized date is controlled in Clock and date.
 
 Photographic materials and blurred panel backgrounds are generated before packaging and stay aligned with the full-screen image. Photo colour and contrast metadata are also prepared offline. Navigation does not sample image pixels, run an optics engine or apply live backdrop blur. Flat backgrounds use matching light or dark panel colours. Focus feedback uses transforms and opacity; reduced motion removes animated scaling and movement while retaining opacity feedback.
 

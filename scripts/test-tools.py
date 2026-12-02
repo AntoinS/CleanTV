@@ -1,15 +1,18 @@
 """Offline regression checks. All credentials and SDK responses are synthetic."""
 import contextlib
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import ssl
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import xml.etree.ElementTree as ET
 
 from font_assets import write_widget_archive
 from local_config import ROOT, load_settings, manifest_identity, override_identity, read_password
@@ -18,6 +21,23 @@ from private_files import check_signed_widget, check_widget, private_path, secre
 
 
 class ToolTests(unittest.TestCase):
+    def test_apple_cdn_trust_is_domain_scoped(self):
+        resources = ROOT / 'android/app/src/main/res'
+        config = ET.parse(resources / 'xml/network_security_config.xml').getroot()
+        self.assertIsNone(config.find('base-config'))
+        self.assertIsNone(config.find('debug-overrides'))
+        domains = config.findall('domain-config')
+        self.assertEqual(len(domains), 1)
+        self.assertEqual(domains[0].get('cleartextTrafficPermitted'), 'false')
+        domain = domains[0].find('domain')
+        self.assertEqual(domain.text, 'sylvan.apple.com')
+        self.assertEqual(domain.get('includeSubdomains'), 'false')
+        self.assertEqual([x.get('src') for x in domains[0].findall('trust-anchors/certificates')],
+                         ['system', '@raw/apple_root_ca'])
+        der = ssl.PEM_cert_to_DER_cert((resources / 'raw/apple_root_ca.pem').read_text())
+        self.assertEqual(hashlib.sha256(der).hexdigest(),
+                         'b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024')
+
     def setUp(self):
         # Retain isolated fixtures rather than permanently delete files on an owner's Mac.
         self.root = Path(tempfile.mkdtemp(prefix='cleanframe-tools-')).resolve()

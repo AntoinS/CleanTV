@@ -10,6 +10,8 @@ def export(release, notes):
     manifest = json.loads((release / 'manifest.json').read_text())
     if json.loads((release / 'status.json').read_text())['state'] != 'ready':
         raise ValueError('The frozen build is not ready.')
+    if manifest.get('personalWallpapers') or manifest.get('publicDistributionAllowed') is False:
+        raise ValueError('Personal wallpaper APKs must not be published.')
     version_name = manifest['version']['name']
     match = re.fullmatch(r'(\d+\.\d+\.\d+)-android(\d+)', version_name)
     if not match or int(match[2]) != manifest['version']['code']:

@@ -17,6 +17,24 @@ class PreviewServer(ThreadingHTTPServer):
 class Preview(SimpleHTTPRequestHandler):
     def send_head(self):
         route = unquote(urlsplit(self.path).path)
+        personal = ROOT / '.local/personal-wallpapers'
+        if os.environ.get('CLEANFRAME_PUBLIC_WALLPAPERS') != '1' and route.startswith('/home/assets/personal-wallpapers/'):
+            name = route.rsplit('/', 1)[-1]
+            source = personal / name
+            if name not in ['', '.', '..'] and route == '/home/assets/personal-wallpapers/' + name and source.is_file() and not source.is_symlink():
+                content = source.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', self.guess_type(name))
+                self.send_header('Content-Length', str(len(content)))
+                self.end_headers()
+                return io.BytesIO(content)
+        if route == '/home/assets/personal-wallpapers.js' and os.environ.get('CLEANFRAME_PUBLIC_WALLPAPERS') != '1' and (personal / 'catalog.js').is_file():
+            content = (personal / 'catalog.js').read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+            self.send_header('Content-Length', str(len(content)))
+            self.end_headers()
+            return io.BytesIO(content)
         if route == '/home/design.json' and os.environ.get('CLEANFRAME_BASELINE_DESIGN') == '1':
             content = b'{"version":1,"rules":[]}'
             self.send_response(200)

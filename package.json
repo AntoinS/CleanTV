@@ -1,6 +1,6 @@
 {
   "name": "cleanframe",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "private": true,
   "description": "CleanFrame TV launcher, Mac design editor and add-on host",
   "scripts": {
@@ -10,7 +10,7 @@
     "tv:info": "python3 scripts/tv.py info",
     "tv:install": "python3 scripts/tv.py install",
     "tv:launch": "python3 scripts/tv.py launch",
-    "check:browser": "node scripts/check-browser.mjs",
+    "check:browser": "node scripts/check-browser.mjs && node scripts/check-backgrounds.mjs",
     "dev:public": "python3 scripts/preview.py --public-fonts",
     "export:public": "python3 scripts/export-public.py",
     "check:public": "python3 scripts/check-public.py",
@@ -34,6 +34,6 @@
     "node": "^22.13.0 || >=24"
   },
   "cleanframe": {
-    "androidVersionCode": 29
+    "androidVersionCode": 39
   }
 }

@@ -51,6 +51,7 @@ final class SpotifyMedia {
     private boolean observing, resumed, registered, closed;
     private String connection = "idle", controlError = "", imageKey = "";
     private int imageRevision;
+    private long webAt;
 
     private static final class Artwork {
         final String path;
@@ -72,7 +73,7 @@ final class SpotifyMedia {
         SpotifyNotificationListener.changed = () -> handler.post(() -> {
             if (!closed && observing && resumed) sync();
         });
-        webApi = new SpotifyWebApi(context, state -> { webState = state; update(false); });
+        webApi = new SpotifyWebApi(context, state -> { webState = state; webAt = SystemClock.elapsedRealtime(); update(false); });
         webApi.refreshLink();
         update();
     }
@@ -240,7 +241,9 @@ final class SpotifyMedia {
             long actions = playback == null ? 0 : playback.getActions();
             String status = !permission ? "permission" : !title.isEmpty() && (playing || code == PlaybackState.STATE_PAUSED)
                     ? playing ? "playing" : "paused" : "unavailable".equals(connection) ? "unavailable" : "idle";
-            if (refreshArtwork) prepareArtwork(metadata, title, artist);
+            JSONObject webPlayback = webState.optJSONObject("webPlayback");
+            if (webPlayback != null) prepareWebArtwork(webPlayback);
+            else if (refreshArtwork) prepareArtwork(metadata, title, artist);
             JSONObject result = new JSONObject();
             result.put("permission", permission).put("status", status).put("connection", connection)
                     .put("title", title).put("artist", artist).put("duration", duration).put("position", position)
@@ -250,6 +253,15 @@ final class SpotifyMedia {
                     .put("actions", new JSONObject().put("previous", (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0)
                             .put("next", (actions & PlaybackState.ACTION_SKIP_TO_NEXT) != 0)
                             .put("toggle", (actions & (PlaybackState.ACTION_PLAY_PAUSE | (playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY))) != 0));
+            if (webPlayback != null) {
+                SpotifyPlayback.apply(result, webPlayback);
+                if ("playing".equals(result.optString("status"))) {
+                    long elapsed = Math.max(0, SystemClock.elapsedRealtime() - webAt);
+                    long progress = result.optLong("position") + elapsed;
+                    long length = result.optLong("duration");
+                    result.put("position", length > 0 ? Math.min(progress, length) : progress);
+                }
+            }
             String webMessage = webState.optString("webMessage");
             result.put("webApi", webState.optString("webApi", "unlinked"))
                     .put("webLinked", webState.optBoolean("webLinked"))
@@ -268,16 +280,27 @@ final class SpotifyMedia {
     private void prepareArtwork(MediaMetadata metadata, String title, String artist) {
         Bitmap bitmap = metadata == null ? null : metadata.getDescription().getIconBitmap();
         String key = text(metadata, MediaMetadata.METADATA_KEY_MEDIA_ID) + "\n" + title + "\n" + artist + "\n" + (bitmap != null);
+        prepareArtwork("native\n" + key, () -> bitmap, false);
+    }
+
+    private void prepareWebArtwork(JSONObject media) {
+        String url = media.optString("artUrl");
+        prepareArtwork("web\n" + media.optString("mediaId") + "\n" + url, () -> readCover(url), true);
+    }
+
+    private void prepareArtwork(String key, java.util.concurrent.Callable<Bitmap> source, boolean owned) {
         if (imageKey.equals(key)) return;
         imageKey = key;
         artwork = null;
         int revision = ++imageRevision;
-        if (bitmap == null) return;
         images.execute(() -> {
+            Bitmap bitmap = null;
             byte[] bytes = null;
             Bitmap scaled = null;
             int average = Color.rgb(39, 39, 39);
             try {
+                bitmap = source.call();
+                if (bitmap == null) return;
                 float ratio = Math.min(1f, 256f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
                 scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * ratio)), Math.max(1, Math.round(bitmap.getHeight() * ratio)), true);
                 // Bounded artwork work runs once per track, off the UI/animation thread.
@@ -296,8 +319,8 @@ final class SpotifyMedia {
                     ByteArrayOutputStream output = new ByteArrayOutputStream();
                     if (scaled.compress(Bitmap.CompressFormat.PNG, 100, output)) bytes = output.toByteArray();
                 }
-            } catch (RuntimeException failure) { /* Missing artwork uses the bundled Spotify mark. */ }
-            finally { if (scaled != null && scaled != bitmap) scaled.recycle(); }
+            } catch (Exception failure) { /* Missing artwork uses the bundled Spotify mark. */ }
+            finally { if (scaled != null && scaled != bitmap) scaled.recycle(); if (owned && bitmap != null) bitmap.recycle(); }
             byte[] ready = bytes;
             int color = average;
             handler.post(() -> {
@@ -307,6 +330,33 @@ final class SpotifyMedia {
                 }
             });
         });
+    }
+
+    private static Bitmap readCover(String value) throws Exception {
+        java.net.URI uri = new java.net.URI(value);
+        if (!"https".equals(uri.getScheme()) || !"i.scdn.co".equals(uri.getHost())
+                || uri.getPort() != -1 || uri.getUserInfo() != null || !uri.getPath().startsWith("/image/")) return null;
+        java.net.HttpURLConnection connection = (java.net.HttpURLConnection) uri.toURL().openConnection();
+        connection.setInstanceFollowRedirects(false); connection.setConnectTimeout(7000); connection.setReadTimeout(7000);
+        try {
+            if (connection.getResponseCode() != 200 || connection.getContentLengthLong() > 2 * 1024 * 1024) return null;
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            try (java.io.InputStream input = connection.getInputStream()) {
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 2 * 1024 * 1024) return null;
+                    output.write(buffer, 0, count);
+                }
+            }
+            byte[] data = output.toByteArray();
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            if (options.outWidth < 1 || options.outHeight < 1 || options.outWidth > 8192 || options.outHeight > 8192) return null;
+            options.inJustDecodeBounds = false; options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 512) options.inSampleSize *= 2;
+            return android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        } finally { connection.disconnect(); }
     }
 
     WebResourceResponse serveArtwork(String path) {

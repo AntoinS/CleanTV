@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
     private WebView webView;
     private BroadcastReceiver unlockReceiver;
     private SpotifyMedia spotify;
+    private AerialSources aerial;
     private volatile SpotifySignInSession spotifySignIn;
     private AddonManager addons;
     private SoftwareUpdateManager software;
@@ -114,6 +115,7 @@ public final class MainActivity extends Activity {
     }
 
     private void createWebView() {
+        try { aerial = new AerialSources(this); } catch (Exception failure) { aerial = null; android.util.Log.w("CleanTVAerial", "Catalogue unavailable", failure); }
         if (addons == null) addons = new AddonManager(this, () -> runOnUiThread(() -> {
             if (webView != null && !isDestroyed()) webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('cleanframe:addons',{detail:" + addons.state() + "}));", null);
         }));
@@ -135,10 +137,11 @@ public final class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(android.graphics.Color.BLACK);
         webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
         webView.getSettings().setAllowContentAccess(false);
-        webView.getSettings().setBlockNetworkLoads(true);
+        webView.getSettings().setBlockNetworkLoads(false);
         webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         webView.addJavascriptInterface(new NativeBridge(), "CleanFrameNative");
         webView.setWebViewClient(new WebViewClient() {
@@ -150,13 +153,21 @@ public final class MainActivity extends Activity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (aerial != null && aerial.permits(request.getMethod(), request.getUrl().toString())) return null;
                 if (!isLocalAsset(request.getUrl())) return blocked();
                 WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
                 return response == null ? blocked() : response;
             }
 
             @Override
+            public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+                android.util.Log.w("CleanTVAerial", "TLS validation error=" + error.getPrimaryError());
+                handler.cancel();
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if ("sylvan.apple.com".equals(request.getUrl().getHost())) android.util.Log.w("CleanTVAerial", "network=" + error.getErrorCode() + " " + error.getDescription());
                 if (request.isForMainFrame()) showFailure(error.getDescription().toString());
             }
 

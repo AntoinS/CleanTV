@@ -9,6 +9,7 @@
   var spotifyState = { status: 'idle' }, spotifyAt = 0, spotifyTimer = 0, spotifyObserving = null;
   var spotifyCommands = ['previous', 'toggle', 'next'];
   var spotifyAwake = false, spotifyIdleTimer = 0;
+  var homeResting = false, homeIdleTimer = 0;
   var HOME_OPTIONS = ['dateVisible', 'spotifyEnabled', 'spotifySurface', 'spotifyTransparency', 'controlsPosition', 'language'];
   var ORIGINAL_HOME = ANDROID ? 'Original Home' : 'Samsung Home';
   var DEVICE_LABEL = ANDROID ? 'Android TV' : 'Samsung';
@@ -37,6 +38,10 @@
   ];
   var PRIMARY = PRIMARY_APPS.map(function (a) { return a.id; }), APPS = PRIMARY_APPS.slice(), ALPHA = [];
   var WALLS = window.CleanFrameWallpapers || [{ id: 'misty', name: 'Misty coast', tone: 'light', ut: { tr: 'mist', br: 'mist' }, frostVeil: .20 }];
+  WALLS = WALLS.concat(window.CleanFramePersonalWallpapers || []);
+  WALLS = WALLS.concat((window.CleanFrameAerials || []).map(function (w) {
+    return { id: w.id, name: w.name, video: w.video, preview: w.preview, category: w.category, place: w.place, asset: WP + 'misty', tone: 'light', ut: { tr: 'mist', br: 'light' }, frostVeil: .2 };
+  }));
   var ADAPTIVE_INK = window.CleanFrameAdaptiveInk || {};
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
@@ -107,7 +112,9 @@
   function translate(value) { return window.CleanFrameI18n.text(S.c ? S.c.language : 'en', value); }
   function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i].id === id) return APPS[i]; return null; }
   function wall(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return WALLS[i]; return null; }
-  function wallIndex(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return i; return 0; }
+  function wallFrame(id) { return window.CleanFrameWallpaperTime.resolve(wall(id)); }
+  function wallAsset(id) { return wallFrame(id).asset || WP + id; }
+  function wallThumb(id) { if (wall(id).video) return window.CleanFrameAerial.thumbnail(wall(id)); return wall(id).thumb || WP + id + '-thumb.jpg'; }
   function frostClass(w) { var i = [.12, .20, .30, .36, .44].indexOf(w.frostVeil); return i > 0 ? ' fv-' + (i + 1) : ''; }
   function wallClasses(w) { return frostClass(w) + (w.listColumn ? ' lc-' + w.listColumn : '') + (w.dockQuiet ? ' db-quiet' : '') + (w.clockMist ? ' tl-mist' : ''); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -387,7 +394,7 @@
     var saved = load(), initial; S.c = clean(saved); initial = next(S.c.home.slice(), S.c.recent.slice());
     S.stack = [{ id: 'home', f: { zone: 'apps', u: 0 } }];
     S.sel = S.c.lastApp; S.selIdx = S.c.home.indexOf(S.sel);
-    if (saved && initial.mode === 'open') initial.wall = WALLS[(wallIndex(initial.wall) + 1) % WALLS.length].id;
+    if (saved && initial.mode === 'open' && !wall(initial.wall).frames && !wall(initial.wall).video) initial.wall = nextPhoto(initial.wall);
     // Keep the old schema keys alongside the builder values for in-place updates.
     try { localStorage.setItem(KEY, JSON.stringify(serialise(initial))); S.c = initial; storageOk = true; } catch (e) { storageOk = false; }
   }
@@ -545,11 +552,14 @@
     refreshCatalog();
     push({ id: 'editor', origin: origin, lifted: null, top: 0, otherReturn: { id: otherList()[0] || null, index: 0, top: 0 }, f: { zone: S.c.home.length ? 'home' : 'other', i: Math.max(0, i), part: 'name', h: 1, j: 0 } });
   }
-  function openWallpaper() {
-    var i = wallIndex(S.c.wall);
+  function gallery(t) { return WALLS.filter(function (w) { return !!w.video === !!t.aerial; }); }
+  function nextPhoto(id) { var photos = WALLS.filter(function (w) { return !w.video && !w.frames; }), index = photos.map(function (w) { return w.id; }).indexOf(id); return photos[(index + 1) % photos.length].id; }
+  function openWallpaper(aerial) {
+    var walls = gallery({ aerial: aerial }), i = Math.max(0, walls.map(function (w) { return w.id; }).indexOf(S.c.wall));
     S.err = null; S.wallError = null;
-    push({ id: 'wallpaper', i: i, top: clamp(i - 2, 0, Math.max(0, WALLS.length - WALL_VISIBLE)), f: { zone: 'photo' },
+    push({ id: 'wallpaper', aerial: !!aerial, i: i, top: clamp(i - 2, 0, Math.max(0, walls.length - WALL_VISIBLE)), f: { zone: 'photo' },
       previewTimer: 0, previewDue: null, applyPending: null, failedId: null, failedApply: false, retryBundle: null });
+    if (walls[i].id !== S.c.wall) previewWallpaper(top(), i, false, true);
   }
   function isSettingsDetail(t) { return t.id === 'appearance' || t.id === 'wallpaper'; }
 
@@ -630,7 +640,7 @@
     if (!bundle) S.wallError = id;
   }
   function applyWallpaper(t, prepared) {
-    var w = WALLS[t.i], c, bundle = prepared || S.previewBundle;
+    var w = gallery(t)[t.i], c, bundle = prepared || S.previewBundle;
     if (!prepared && (S.wallPending || t.previewDue || S.wallShown !== w.id || S.wallError)) {
       t.applyPending = w.id;
       if (t.previewDue || S.wallPending !== w.id) { cancelWallpaperTimer(t); loadWallpaperPreview(t); }
@@ -645,10 +655,10 @@
     t.failedId = null; t.failedApply = false; t.retryBundle = null;
   }
   function loadWallpaperPreview(t) {
-    var id = WALLS[t.i].id;
+    var id = gallery(t)[t.i].id;
     cancelWallpaperTimer(t);
     showWall(id, function (ok) {
-      if (top() !== t || WALLS[t.i].id !== id) return;
+      if (top() !== t || gallery(t)[t.i].id !== id) return;
       if (!ok) failWallpaper(t, id, t.applyPending === id, null);
       else if (t.applyPending === id) applyWallpaper(t);
       render(); syncRotation();
@@ -657,7 +667,7 @@
   function previewWallpaper(t, index, apply, immediate) {
     var id, target;
     cancelWallpaperTimer(t); cancelLook();
-    t.i = index; t.f.zone = 'photo'; id = WALLS[index].id;
+    t.i = index; t.f.zone = 'photo'; id = gallery(t)[index].id;
     t.applyPending = apply ? id : null; t.failedId = null; t.failedApply = false; t.retryBundle = null;
     S.err = null; S.wallError = null;
     if (id === S.c.wall && committedBundle) {
@@ -673,7 +683,7 @@
     target = lookOf(S.c); target.wall = id;
     S.pending = { patch: { wall: id }, target: target, row: 'bg', preview: true, transient: false, deferred: true };
     t.previewDue = id;
-    t.previewTimer = setTimeout(function () { if (top() === t && WALLS[t.i].id === id) loadWallpaperPreview(t); }, WALL_DELAY);
+    t.previewTimer = setTimeout(function () { if (top() === t && gallery(t)[t.i].id === id) loadWallpaperPreview(t); }, WALL_DELAY);
   }
   function retryWallpaper(t) {
     var apply = t.failedApply, bundle = t.retryBundle;
@@ -683,15 +693,15 @@
   }
   function closeWallpaper(t) {
     cancelWallpaperTimer(t); t.applyPending = null; S.err = null; pop(); restoreLook();
-    if (top().id === 'appearance' && top().group === 'background') detailFocus(top(), { action: 'background.wallpaper' }, 0);
+    if (top().id === 'appearance') detailFocus(top(), { action: t.aerial ? top().group === 'aerial' ? 'aerial.gallery' : 'background.aerial' : 'background.wallpaper' }, 0);
   }
   V.wallpaper = {
     norm: function (t) {
-      t.i = clamp(t.i, 0, WALLS.length - 1);
+      t.i = clamp(t.i, 0, gallery(t).length - 1);
       if (t.f.zone === 'retry' && !t.failedId) t.f.zone = 'photo';
       if (t.i < t.top) t.top = t.i;
       if (t.i >= t.top + WALL_VISIBLE) t.top = t.i - WALL_VISIBLE + 1;
-      t.top = clamp(t.top, 0, Math.max(0, WALLS.length - WALL_VISIBLE));
+      t.top = clamp(t.top, 0, Math.max(0, gallery(t).length - WALL_VISIBLE));
     },
     key: function (t, k) {
       if (k === 'back') { closeWallpaper(t); return; }
@@ -707,14 +717,14 @@
       }
       if (k === 'left' || k === 'up' && t.i === 0) { t.f.zone = 'back'; t.applyPending = null; }
       else if (k === 'up' && t.i > 0) previewWallpaper(t, t.i - 1, false);
-      else if (k === 'down' && t.i < WALLS.length - 1) previewWallpaper(t, t.i + 1, false);
+      else if (k === 'down' && t.i < gallery(t).length - 1) previewWallpaper(t, t.i + 1, false);
       else if ((k === 'right' || k === 'down') && t.failedId) t.f.zone = 'retry';
       else if (k === 'ok') { if (t.retryBundle) applyWallpaper(t, t.retryBundle); else applyWallpaper(t); }
     },
     point: function (t, z, i) {
       if (z === 'wall-back') closeWallpaper(t);
       else if (z === 'wall-retry') retryWallpaper(t);
-      else if (z === 'wall-choice' && i >= 0 && i < WALLS.length) {
+      else if (z === 'wall-choice' && i >= 0 && i < gallery(t).length) {
         if (i === t.i) { t.f.zone = 'photo'; this.key(t, 'ok'); }
         else previewWallpaper(t, i, true);
       }
@@ -893,7 +903,7 @@
     if (id === 'editor') openEditor('settings');
     else openAppearance(id);
   }
-  var DETAIL_NAMES = { software: 'Software update', remote: 'iPhone Remote', 'spotify-link': 'Spotify', display: 'Display', homescreen: 'Home screen', addons: 'Add-ons', 'addon-detail': 'Add-ons', background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: DEVICE_LABEL, clock: 'Clock and date', spotify: 'Spotify', language: 'Language' };
+  var DETAIL_NAMES = { aerial: 'Apple TV screensavers', software: 'Software update', remote: 'iPhone Remote', 'spotify-link': 'Spotify', display: 'Display', homescreen: 'Home screen', addons: 'Add-ons', 'addon-detail': 'Add-ons', background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', samsung: DEVICE_LABEL, clock: 'Clock and date', spotify: 'Spotify', language: 'Language' };
   function choice(axis, value, disabled) {
     return { action: axis === 'mode' ? 'rotation.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
       label: typeof value === 'boolean' ? value ? translate('On') : translate('Off') : axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : value === 'both' ? translate('Both') : VALUE_NAMES[value] };
@@ -930,10 +940,14 @@
         { action: 'spotify.open', label: translate('Open Spotify') }
       ], reason: spotifyStatus() }
     ];
+    if (t.group === 'aerial') return [
+      { id: 'aerialGallery', title: translate('Apple TV screensavers'), items: [{ action: 'aerial.gallery', label: translate('Choose a video'), description: translate('Moving backgrounds from Apple') }], reason: translate('Streams automatically from Apple. An internet connection is required.') }
+    ];
     if (t.group === 'background') return [
-      { id: 'bg', title: translate('Background type'), items: options('bg', ['photo', 'light', 'dark']) },
+      { id: 'bg', title: translate('Background type'), horizontal: true, items: options('bg', ['photo', 'light', 'dark']) },
       { id: 'wall', title: translate('Wallpaper'), items: [{ action: 'background.wallpaper', label: wall(S.c.wall).name, thumbnail: true, disabled: flat }] },
-      { id: 'rotation', title: translate('Rotation'), items: [{ action: 'background.rotation', label: mode().name, disabled: flat }], reason: flat ? translate('Choose Photo to use wallpaper and rotation.') : '' }
+      { id: 'aerial', title: 'Apple TV', items: [{ action: 'background.aerial', label: translate('Apple TV screensavers'), disabled: flat }] },
+      { id: 'rotation', title: translate('Rotation'), items: [{ action: 'background.rotation', label: mode().name, disabled: flat || !!wall(S.c.wall).frames || !!wall(S.c.wall).video }], reason: wall(S.c.wall).frames ? translate('Follows the TV time automatically. Photo rotation is paused.') : flat ? translate('Choose Photo to use wallpaper and rotation.') : '' }
     ];
     if (t.group === 'layout') return [
       { id: 'layout', title: translate('Layout'), horizontal: true, items: options('layout', ['list', 'dock']) },
@@ -1075,6 +1089,8 @@
     } else if (item.axis === 'mode') applyRotation(item.value);
     else if (HOME_OPTIONS.indexOf(item.axis) >= 0) applyHomeOption(item.axis, item.value);
     else if (item.axis) { patch[item.axis] = item.value; setLook(patch, { row: item.axis }); }
+    else if (item.action === 'background.aerial') { openWallpaper(true); previewWallpaper(top(), top().i, false, true); }
+    else if (item.action === 'aerial.gallery') { openWallpaper(true); previewWallpaper(top(), top().i, false, true); }
     else if (item.action.indexOf('software.') === 0) SOFTWARE.request(item.action.substring(9));
     else if (item.action.indexOf('addon.') === 0) {
       var parts = item.action.split('.'), addon = addonItem(parts.slice(2).join('.'), ADDONS.state());
@@ -1153,6 +1169,7 @@
   /* ---------- Dispatch ---------- */
   function norm() { var t = top(), v = V[t.id]; if (v.norm) v.norm(t); }
   function press(k) {
+    if (homeActivity()) { render(); return; }
     norm();
     var t = top();
     // OK first reveals hidden controls; it never fires an invisible transport button.
@@ -1210,11 +1227,12 @@
     }).join('');
   }
   function render() {
+    syncHomeIdle();
     if (window.CleanFrameDesign) window.CleanFrameDesign.before();
     document.documentElement.lang = S.c.language;
     Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-label]'), function (el) { el.setAttribute('aria-label', translate(el.getAttribute('data-i18n-label'))); });
     if (top().id === 'home') V.home.norm(top());
-    var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
+    var t = top(), sheet = !!V[t.id].sheet, shown = S.shownFrame || wallFrame(S.c.wall), palette = ADAPTIVE_INK[shown.id];
     var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
     stage.className = (ANDROID ? 'stage is-android bg-' : 'stage bg-') + S.c.bg + ' l-' + S.c.layout + ' v-' + S.variant + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' u-' + S.c.controls + ' g-' + S.geom + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (S.reflow ? ' is-reflow' : '') + (spotifyVisible() ? ' has-spotify' : '') + (spotifyExpanded() ? ' spotify-focused' : '') + ' cp-' + S.c.controlsPosition + (utilsStacked() ? ' util-stacked' : '') + (utilsTop() ? ' util-at-top' : ' util-at-bottom');
     if (t.id === 'appearance' && (t.group === 'addons' || t.group === 'addon-detail' || t.group === 'remote' || t.group === 'spotify-link' || t.group === 'software')) stage.className += ' is-addon-manager';
@@ -1223,6 +1241,8 @@
     if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
     else stage.style.removeProperty('--dock-clock-ink');
     applyHomeFont();
+    stage.classList.toggle('is-home-resting', homeResting);
+    if (homeResting) homeEl.setAttribute('inert', ''); else homeEl.removeAttribute('inert');
     if (!sheet) renderHome(t);
     renderSheet(t, sheet);
     renderAppearance(t);
@@ -1232,6 +1252,7 @@
     syncSpotify();
     if (window.CleanFrameDesign) window.CleanFrameDesign.after({ view: t.id === 'appearance' ? 'appearance.' + t.group : t.id === 'message' ? 'message.' + t.msg : t.id, layout: S.c.layout, state: spotifyExpanded() ? 'expanded' : 'compact' });
     alignSpotifyGlass();
+    window.CleanFrameAerial.sync(shown, S.c.bg === 'photo' && (t.id === 'home' || isSettingsDetail(t)) && stage.className.indexOf('is-addon-manager') < 0, t.id !== 'home');
   }
 
   function applyHomeFont() {
@@ -1259,9 +1280,28 @@
     renderAppFocusName(hs);
   }
 
+  function syncHomeIdle() {
+    var eligible = S.c && top().id === 'home' && S.c.bg === 'photo' && wall(S.c.wall).video && !document.hidden;
+    if (!eligible) { clearTimeout(homeIdleTimer); homeIdleTimer = 0; homeResting = false; }
+    else if (!homeResting && !homeIdleTimer) homeIdleTimer = setTimeout(function () {
+      homeIdleTimer = 0; homeResting = true; spotifyAwake = false; render();
+    }, 30000);
+  }
+  function homeActivity() {
+    var wasResting = homeResting;
+    clearTimeout(homeIdleTimer); homeIdleTimer = 0; homeResting = false;
+    return wasResting;
+  }
+
+  function aerialStatus() {
+    var st = window.CleanFrameAerial.state();
+    if (st.status === 'error') return translate('Video unavailable. Check your connection or choose another video.');
+    if (st.status === 'loading' || st.status === 'buffering') return translate('Loading video…');
+    return translate('Streams automatically from Apple. An internet connection is required.');
+  }
   function clockText() {
-    var d = new Date(), h = d.getHours() % 12 || 12, m = d.getMinutes();
-    return h + ':' + (m < 10 ? '0' : '') + m;
+    var d = new Date(), h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
   function clockHtml() {
     var text = clockText(), metrics = fontMetrics[homeFont()];
@@ -1328,7 +1368,7 @@
   }
   function spotifyProgress() {
     clearTimeout(spotifyTimer); spotifyTimer = 0;
-    if (!spotifyVisible()) return;
+    if (!spotifyVisible() || homeResting) return;
     var duration = Number(spotifyState.duration) || 0, position = Number(spotifyState.position) || 0;
     if (spotifyState.status === 'playing') position += (window.performance.now() - spotifyAt) * (Number(spotifyState.speed) || 1);
     position = Math.max(0, duration > 0 ? Math.min(position, duration) : position);
@@ -1547,7 +1587,7 @@
     var items = hs.items, n = items.length, empty = hs.mode !== 'arrange' && !n, g = dockGeom(empty ? -1 : n);
     var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), off = empty ? 0 : dockOffset(n, anchor, g);
     var full = false, ns = n;
-    var tileFocus = hs.zone === 'apps' || hs.zone === 'tiles', tileSel = hs.zone === 'spotify' || hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
+    var tileFocus = hs.zone === 'apps' || hs.zone === 'tiles', tileSel = hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
     var focusItem = items[anchor], s, ax, label, width;
 
     dock.className = 'dock' + (empty ? ' is-empty' : '');
@@ -1650,7 +1690,7 @@
   function renderList(hs) {
     var items = hs.items, n = items.length, compact = hs.mode === 'arrange', pitch = compact ? PH_COMPACT_PITCH : PH_PITCH;
     var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), first, off, width, slot, y, s, label, aw, plateState;
-    var rowFocus = hs.zone === 'apps' || hs.zone === 'tiles', remembered = hs.zone === 'spotify' || hs.zone === 'util' || hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
+    var rowFocus = hs.zone === 'apps' || hs.zone === 'tiles', remembered = hs.zone === 'act' || hs.zone === 'ctl' || hs.zone === 'preview';
     photoModeTransition(compact);
     if (compact) {
       first = clamp(scroll.photoArrange, anchor - 7, anchor - 1);
@@ -1823,10 +1863,8 @@
         + (section.title ? '<h3 class="setting-label" id="setting-' + section.id + '">' + translate(section.title) + '</h3>' : '')
         + '<div class="setting-options"' + (section.items[0].axis ? ' role="radiogroup" aria-label="' + esc(translate(section.title || LOOK_NAMES[section.id] || DETAIL_NAMES[t.group])) + '"' : '') + '>'
         + section.items.map(function (item) {
-          var swatch = item.axis === 'bg', body = '';
-          if (swatch || item.thumbnail) body += item.value === 'light' || item.value === 'dark'
-            ? '<span class="setting-swatch swatch-' + item.value + '" aria-hidden="true"></span>'
-            : '<img class="setting-swatch" src="' + WP + S.c.wall + '-thumb.jpg" alt="">';
+          var body = '';
+          if (item.thumbnail) body += '<img class="setting-swatch" src="' + wallThumb(S.c.wall) + '" alt="">';
           body += '<span class="setting-copy"><span class="setting-name">' + esc(translate(item.label)) + '</span>'
             + (item.description ? '<span class="setting-description">' + esc(translate(item.description)) + '</span>' : '') + '</span>';
           if (!item.axis) body += icon('right', 'setting-forward');
@@ -1853,18 +1891,18 @@
   function renderWallpaper(t) {
     V.wallpaper.norm(t);
     appearanceEl.className = 'appearance detail-wallpaper';
-    appearanceTitle.textContent = translate('Wallpaper');
+    appearanceTitle.textContent = translate(t.aerial ? 'Apple TV screensavers' : 'Wallpaper');
     appearanceRows.className = 'appearance-rows wallpaper-picker';
-    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + "<span>" + translate("Background") + "</span></button>");
+    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + "<span>" + translate(t.aerial ? "Apple TV screensavers" : "Background") + "</span></button>");
     setHTML(appearanceRows, '<div class="wallpaper-edge wallpaper-before" aria-hidden="true">' + icon('up') + '</div><div class="wallpaper-list" role="radiogroup" aria-label="Wallpaper"><div class="wallpaper-rows"></div></div><div class="wallpaper-edge wallpaper-after" aria-hidden="true">' + icon('down') + '</div>');
-    var rows = appearanceRows.querySelector('.wallpaper-rows'), shown = wall(S.wallShown) || wall(S.c.wall), candidate = WALLS[t.i], status, note, hint;
-    keyed(rows, WALLS.map(function (w) { return { key: w.id, wall: w }; }), function (row, item, i) {
+    var rows = appearanceRows.querySelector('.wallpaper-rows'), shown = wall(S.wallShown) || wall(S.c.wall), candidate = gallery(t)[t.i], status, note, hint;
+    keyed(rows, gallery(t).map(function (w) { return { key: w.id, wall: w }; }), function (row, item, i) {
       var visible = i >= t.top && i < t.top + WALL_VISIBLE, w = item.wall, image;
-      setContent(row, w.id + '|' + visible, function () { return '<span class="wallpaper-thumb">' + (visible ? '<img src="' + WP + w.id + '-thumb.jpg" alt="">' : '') + '</span><span class="setting-copy"><span class="setting-name">' + esc(translate(w.name)) + '</span></span><span class="setting-tick" aria-hidden="true"></span>'; });
+      setContent(row, w.id + '|' + visible, function () { return '<span class="wallpaper-thumb">' + (visible ? '<img src="' + wallThumb(w.id) + '" alt="">' : '') + '</span><span class="setting-copy"><span class="setting-name">' + esc(translate(w.name)) + '</span></span><span class="setting-tick" aria-hidden="true"></span>'; });
       row.className = 'setting-choice wallpaper-choice' + (t.f.zone === 'photo' && t.i === i ? ' is-focus' : '') + (w.id === S.c.wall ? ' is-applied' : '');
       row.style.transform = 'translate3d(0,' + (i * WALL_ROW) + 'px,0)'; row.style.visibility = visible ? 'visible' : 'hidden';
       row.setAttribute('role', 'radio'); row.setAttribute('tabindex', '-1'); row.setAttribute('aria-label', translate(w.name));
-      row.setAttribute('aria-checked', String(w.id === S.c.wall)); row.setAttribute('aria-posinset', String(i + 1)); row.setAttribute('aria-setsize', String(WALLS.length));
+      row.setAttribute('aria-checked', String(w.id === S.c.wall)); row.setAttribute('aria-posinset', String(i + 1)); row.setAttribute('aria-setsize', String(gallery(t).length));
       row.setAttribute('aria-busy', String(t.previewDue === w.id || S.wallPending === w.id));
       attrs(row, 'wall-choice', i, 'wallpaper.choose.' + w.id);
       setHTML(row.querySelector('.setting-tick'), w.id === S.c.wall ? icon('check') : '');
@@ -1877,13 +1915,14 @@
     });
     rows.style.transform = 'translate3d(0,' + (-t.top * WALL_ROW) + 'px,0)';
     appearanceRows.querySelector('.wallpaper-before').className = 'wallpaper-edge wallpaper-before' + (t.top > 0 ? ' is-on' : '');
-    appearanceRows.querySelector('.wallpaper-after').className = 'wallpaper-edge wallpaper-after' + (t.top + WALL_VISIBLE < WALLS.length ? ' is-on' : '');
+    appearanceRows.querySelector('.wallpaper-after').className = 'wallpaper-edge wallpaper-after' + (t.top + WALL_VISIBLE < gallery(t).length ? ' is-on' : '');
     note = t.previewDue ? translate('Preparing ') + candidate.name + '…' : S.wallPending ? (t.applyPending ? translate('Applying ') : translate('Loading ')) + candidate.name + '…' : shown.id === S.c.wall ? translate('Applied') : translate('Preview');
     if (t.failedId) note = S.err ? translate('Couldn’t save ') + wall(t.failedId).name + '.' : translate('Couldn’t load ') + wall(t.failedId).name + '.';
-    status = '<p class="wallpaper-preview-name"><span>' + esc(translate(shown.name)) + '</span><span class="wallpaper-count">' + (wallIndex(shown.id) + 1) + translate(' of ') + WALLS.length + '</span></p><p class="wallpaper-preview-state' + (t.failedId ? ' setting-error' : '') + '">' + esc(note) + '</p>';
+    status = '<p class="wallpaper-preview-name"><span>' + esc(translate(shown.name)) + '</span><span class="wallpaper-count">' + (t.i + 1) + translate(' of ') + gallery(t).length + '</span></p><p class="wallpaper-preview-state' + (t.failedId ? ' setting-error' : '') + '">' + esc(note) + '</p>';
     if (t.failedId) status += '<button type="button" tabindex="-1" class="setting-choice setting-retry' + (t.f.zone === 'retry' ? ' is-focus' : '') + "\" data-z=\"wall-retry\" data-action=\"wallpaper.retry\">" + translate("Try again") + "</button>";
+    if (candidate.video) status += '<p class="setting-reason">' + esc(translate('12-second preview · silent · streamed directly from Apple')) + '</p><p class="setting-reason">' + esc(aerialStatus()) + '</p>';
     setHTML(appearanceStatus, status);
-    hint = t.f.zone === 'back' ? translate('Return to Background') : t.f.zone === 'retry' ? translate('Retry this photo') : translate('Apply selected photo');
+    hint = t.f.zone === 'back' ? translate(t.aerial ? 'Return to Apple TV screensavers' : 'Return to Background') : t.f.zone === 'retry' ? translate('Retry this photo') : translate('Apply selected photo');
     if (t.f.zone === 'photo' && candidate.id === S.c.wall && !S.pending && !t.failedId) hint = '';
     setHTML(appearanceDesc, hint ? '<span class="remote-key">OK</span><span>' + hint + '</span>' : '');
   }
@@ -2051,8 +2090,8 @@
   /* ---------- Atomic appearance bundles ---------- */
   var wallToken = 0, committedBundle = null, reflowToken = 0, fontSwitchToken = 0;
   function registeredMaterial(id) { return S.c.bg === 'photo' && S.c.material === 'soft' && !!wall(id); }
-  function matSrc(id, material) { return 'assets/materials/' + id + (material === 'soft' ? '-study-soft.jpg' : material === 'tint' ? '-field-clear.jpg' : '-field-frost.jpg'); }
-  function fieldSrc(id, material) { return 'assets/materials/' + id + (material === 'soft' ? '-field-blur.jpg' : material === 'tint' ? '-field-clear.jpg' : '-field-frost.jpg'); }
+  function matSrc(id, material, frame) { return (wall(id).video ? 'assets/materials/misty' : (frame || wallFrame(id)).asset || 'assets/materials/' + id) + (material === 'soft' ? '-study-soft.jpg' : material === 'tint' ? '-field-clear.jpg' : '-field-frost.jpg'); }
+  function fieldSrc(id, material, frame) { return (wall(id).video ? 'assets/materials/misty' : (frame || wallFrame(id)).asset || 'assets/materials/' + id) + (material === 'soft' ? '-field-blur.jpg' : material === 'tint' ? '-field-clear.jpg' : '-field-frost.jpg'); }
   function makeImg(cls, src) { var im = document.createElement('img'); im.className = cls; im.alt = ''; im._src = src; im.src = src; return im; }
   function whenReady(im, done) {
     var fin = false, timer = setTimeout(function () { finish(!!(im.complete && im.naturalWidth)); }, document.hidden ? 20000 : 8000);
@@ -2066,27 +2105,28 @@
     else { im.onload = ready; im.onerror = function () { finish(false); }; }
   }
   function swapImg(k, im) { var old = IMG[k]; if (old === im) return; im.style.cssText = old.style.cssText; if (old.id) im.id = old.id; old.parentNode.replaceChild(im, old); IMG[k] = im; }
-  function bundleKey(look) { return look.wall + '|' + look.material; }
+  function bundleKey(look) { return look.wall + '|' + wallAsset(look.wall) + '|' + look.material; }
   function loadBundle(look, token, done) {
-    var imgs = { photo: makeImg('photo', WP + look.wall + '.jpg'), bg: makeImg('sheet-bg', WP + look.wall + '-panel.jpg') }, keys, left, allOk = true;
-    imgs.mat = makeImg('mat-img', matSrc(look.wall, look.material));
-    imgs.field = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    imgs.fieldAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    imgs.utility = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    imgs.utilityAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    imgs.spotify = makeImg('spotify-glass-img', fieldSrc(look.wall, 'frost'));
-    imgs.spotifyExpanded = makeImg('spotify-glass-img', fieldSrc(look.wall, 'frost'));
+    var frame = wallFrame(look.wall), asset = frame.asset || WP + look.wall, key = look.wall + '|' + asset + '|' + look.material;
+    var imgs = { photo: makeImg('photo', asset + '.jpg'), bg: makeImg('sheet-bg', asset + '-panel.jpg') }, keys, left, allOk = true;
+    imgs.mat = makeImg('mat-img', matSrc(look.wall, look.material, frame));
+    imgs.field = makeImg('ph-field-img', fieldSrc(look.wall, look.material, frame));
+    imgs.fieldAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material, frame));
+    imgs.utility = makeImg('ph-field-img', fieldSrc(look.wall, look.material, frame));
+    imgs.utilityAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material, frame));
+    imgs.spotify = makeImg('spotify-glass-img', fieldSrc(look.wall, 'frost', frame));
+    imgs.spotifyExpanded = makeImg('spotify-glass-img', fieldSrc(look.wall, 'frost', frame));
     keys = Object.keys(imgs); left = keys.length;
     keys.forEach(function (k) { whenReady(imgs[k], function (ok) {
       allOk = allOk && ok;
       if (--left || token !== wallToken) return;
-      done(allOk ? { key: bundleKey(look), imgs: imgs } : null);
+      done(allOk ? { key: key, imgs: imgs, frame: frame } : null);
     }); });
   }
   function installBundle(bundle, look, previewOnly) {
     if (bundle) {
       Object.keys(bundle.imgs).forEach(function (k) { if (!previewOnly || k !== 'bg') swapImg(k, bundle.imgs[k]); });
-      S.bundleKey = bundle.key;
+      S.bundleKey = bundle.key; S.shownFrame = bundle.frame;
     }
     S.shown = { bg: look.bg, wall: look.wall, material: look.material, font: look.font };
     phFields.concat(utFields).forEach(function (el) { var p = el._placement; if (p) fieldTransform(el, p.x, p.y, p.width, p.height); });
@@ -2144,7 +2184,7 @@
       if (document.hidden) { finish(loadedBundle); return; }
       window.requestAnimationFrame(function () { if (!failed && token === wallToken) finish(loadedBundle); });
     }
-    needs = target.bg === 'photo' && S.bundleKey !== bundleKey(target) && (!S.shown || S.shown.bg !== 'photo' || target.wall !== S.c.wall || materialApplies(target));
+    needs = target.bg === 'photo' && S.bundleKey !== bundleKey(target) && (!S.shown || S.shown.bg !== 'photo' || target.wall !== S.c.wall || materialApplies(target) || !!wall(target.wall).frames);
     needsFont = !fontMetrics[target.font]; imageDone = !needs; fontDone = !needsFont;
     if (!needs && !needsFont) { finish(null); return; }
     S.pending = { patch: changes, target: target, row: opts.row || (needsFont ? 'font' : S.appearanceFocus), transient: !!opts.transient, preview: false };
@@ -2182,7 +2222,7 @@
 
   /* ---------- Lifecycle and remote input ---------- */
   var clockTimer = 0, rotationTimer = 0, activeSince = 0, activeMs = 0, rotationKey = '';
-  function rotationActive() { return !document.hidden && top().id === 'home' && S.c.bg === 'photo' && !S.pending && mode().min > 0; }
+  function rotationActive() { return !document.hidden && top().id === 'home' && S.c.bg === 'photo' && !S.pending && mode().min > 0 && !wall(S.c.wall).frames && !wall(S.c.wall).video; }
   function pauseRotation() {
     if (activeSince) { activeMs += Date.now() - activeSince; activeSince = 0; }
     clearTimeout(rotationTimer); rotationTimer = 0;
@@ -2196,19 +2236,22 @@
     activeSince = Date.now();
     rotationTimer = setTimeout(function () {
       pauseRotation(); activeMs = 0;
-      if (rotationActive()) setLook({ wall: WALLS[(wallIndex(S.c.wall) + 1) % WALLS.length].id }, { row: 'bg' });
+      if (rotationActive()) setLook({ wall: nextPhoto(S.c.wall) }, { row: 'bg' });
     }, Math.max(10, mode().min * QA.minuteMs - activeMs));
   }
   function updateClock() {
     if (S.c) ADDONS.render(top().id === 'home' && !spotifyExpanded(), S.c.language);
     clearTimeout(clockTimer);
     if (document.hidden) return;
+    if (S.c.bg === 'photo' && !S.pending && !S.previewBundle && top().id !== 'wallpaper' && S.bundleKey !== bundleKey(S.c)) setLook({}, { transient: true });
+    if (top().id === 'wallpaper' && !S.pending && wall(S.wallShown).frames && S.bundleKey !== bundleKey({ wall: S.wallShown, material: S.c.material })) loadWallpaperPreview(top());
     if (top().id === 'home' || isSettingsDetail(top())) render();
     clockTimer = setTimeout(updateClock, 60000 - (Date.now() % 60000) + 30);
   }
   function focusStage() { try { stage.focus({ preventScroll: true }); } catch (e) { stage.focus(); } }
   function after() { norm(); render(); syncRotation(); }
   function goScene(name) {
+    homeActivity();
     if (top().id === 'wallpaper') cancelWallpaperTimer(top());
     S.stack = [S.stack[0]]; S.stack[0].f.zone = 'apps'; clearSession(); restoreLook();
     if (name === 'apps') openApps();
@@ -2228,6 +2271,7 @@
     stage.style.top = ((height - 1080 * scale) / 2) + 'px';
   }
   function renderedAction(el) {
+    if (homeResting && homeEl.contains(el)) return false;
     return el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden';
   }
   function focusedAction() {
@@ -2247,6 +2291,7 @@
   function focusElement(el) {
     var t = top(), f = t.f, z = el.getAttribute('data-z'), i = +el.getAttribute('data-i'), action = el.getAttribute('data-action');
     if (!renderedAction(el) || el.getAttribute('aria-disabled') === 'true') return false;
+    homeActivity();
     if (t.id === 'home') {
       if (z === 'util') { f.zone = 'util'; f.u = i; S.lastUtil = i; }
       else if (z === 'app') { f.zone = 'apps'; setSel(S.c.home[i]); }
@@ -2275,6 +2320,7 @@
   }
 
   function pointAt(el) {
+    if (homeActivity()) { render(); return; }
     var t = top(), v = V[t.id];
     norm();
     if (v.point) v.point(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id'));
@@ -2303,6 +2349,7 @@
     if (event.target.getAttribute('data-action') === 'spotify.transparency') { applyHomeOption('spotifyTransparency', clamp(Math.round(Number(event.target.value) / 5) * 5, 0, 100)); render(); }
   });
   stage.addEventListener('click', function (ev) {
+    if (homeResting) { homeActivity(); render(); return; }
     var el = ev.target;
     while (el && el !== stage && !(el.getAttribute && el.getAttribute('data-z'))) el = el.parentNode;
     focusStage();
@@ -2323,7 +2370,7 @@
   window.addEventListener('focus', function () { release(); focusStage(); after(); updateClock(); });
   document.addEventListener('visibilitychange', function () {
     heldKeys = {};
-    if (document.hidden) { pauseRotation(); clearTimeout(clockTimer); syncSpotify(); renderSpotify(); }
+    if (document.hidden) { syncHomeIdle(); pauseRotation(); clearTimeout(clockTimer); syncSpotify(); renderSpotify(); }
     else {
       release();
       if (S.c.bg === 'photo' && !S.pending && !S.previewBundle && (!committedBundle || S.bundleKey !== bundleKey(S.c))) setLook({}, { transient: true, startup: true });
@@ -2331,6 +2378,7 @@
     }
   });
   window.addEventListener('resize', fit);
+  window.addEventListener('cleanframe:aerial', function () { if (S.c) render(); });
   window.setInterval(function () {
     if (!S.c || document.hidden || top().id !== 'appearance' || (top().group !== 'remote' && top().group !== 'spotify-link')) return;
     SETUP.poll(top().group); norm(); render();
@@ -2363,7 +2411,7 @@
     out.settingsGroup = t.id === 'wallpaper' ? 'wallpaper' : t.id === 'appearance' ? t.group : null;
     out.focusedChoice = item && item.axis ? { axis: item.axis, value: item.value, action: item.action, disabled: item.disabled } : null;
     out.candidate = out.focusedChoice ? { axis: item.axis, value: item.value, action: item.action, pending: !!S.pending, pendingTarget: S.pending ? S.pending.target : null } : null;
-    out.wallpaperPicker = t.id === 'wallpaper' ? { candidate: WALLS[t.i].id, applied: S.c.wall, shown: S.wallShown, pending: t.previewDue || S.wallPending,
+    out.wallpaperPicker = t.id === 'wallpaper' ? { candidate: gallery(t)[t.i].id, applied: S.c.wall, shown: S.wallShown, pending: t.previewDue || S.wallPending,
       queuedApplying: !!t.applyPending, applyPending: t.applyPending, failed: t.failedId, zone: t.f.zone, top: t.top, visible: WALL_VISIBLE, backdrop: IMG.bg.src } : null;
     out.undo = S.undo.map(function (u) { return u.label; }); out.storageOk = storageOk;
     return JSON.parse(JSON.stringify(out));

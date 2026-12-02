@@ -30,6 +30,7 @@ final class SpotifyWebApi {
     private JSONObject credentials;
     private String accessToken = "";
     private long expiresAt, retryAt;
+    private final Runnable poll = () -> { if (active && !closed && !busy) run(null); };
 
     SpotifyWebApi(Context context, Consumer<JSONObject> publish) {
         vault = new SpotifyCredentials(context);
@@ -39,6 +40,7 @@ final class SpotifyWebApi {
     void setActive(boolean value) {
         if (closed || active == value) return;
         active = value;
+        main.removeCallbacks(poll);
         generation++;
         busy = false;
         if (value) run(null);
@@ -74,6 +76,7 @@ final class SpotifyWebApi {
 
     void signOut() {
         if (closed) return;
+        main.removeCallbacks(poll);
         generation++;
         busy = true;
         cancelRequest();
@@ -93,6 +96,7 @@ final class SpotifyWebApi {
     }
 
     private void run(String command) {
+        main.removeCallbacks(poll);
         int ticket = generation;
         busy = true;
         worker.execute(() -> {
@@ -117,6 +121,7 @@ final class SpotifyWebApi {
                         // Resolve the device immediately before sending. A device-less play could switch output.
                         String path = "/me/player/" + endpoint + "?device_id=" + encode(SpotifyPlayback.device(playback));
                         api("previous".equals(endpoint) || "next".equals(endpoint) ? "POST" : "PUT", path);
+                        playback = requestPlayback();
                     }
                     result = state("connected", "", playback);
                 }
@@ -127,7 +132,11 @@ final class SpotifyWebApi {
             }
             JSONObject ready = result;
             main.post(() -> {
-                if (!closed && active && ticket == generation) { busy = false; publish.accept(ready); }
+                if (!closed && active && ticket == generation) {
+                    busy = false; publish.accept(ready);
+                    if (ready.optBoolean("webLinked") && !"reauth".equals(ready.optString("webApi")))
+                        main.postDelayed(poll, Math.max(5000, retryAt - SystemClock.elapsedRealtime()));
+                }
             });
         });
     }
@@ -228,13 +237,14 @@ final class SpotifyWebApi {
             result.put("deviceName", device == null ? "" : device.optString("name"));
             for (String command : new String[]{"previous", "toggle", "next"}) actions.put(command, playback != null && SpotifyPlayback.allowed(playback, command));
             result.put("webActions", actions);
+            if (playback != null) result.put("webPlayback", SpotifyPlayback.media(playback));
         } catch (org.json.JSONException ignored) { }
         return result;
     }
 
     private static String encode(String value) throws java.io.UnsupportedEncodingException { return URLEncoder.encode(value, "UTF-8"); }
     private void cancelRequest() { HttpURLConnection request = inFlight; if (request != null) request.disconnect(); }
-    void close() { closed = true; active = false; generation++; cancelRequest(); worker.shutdownNow(); }
+    void close() { closed = true; active = false; generation++; main.removeCallbacks(poll); cancelRequest(); worker.shutdownNow(); }
     private static final class Reply {
         final int code;
         final String body, retryAfter;
